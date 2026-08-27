@@ -40,6 +40,36 @@ qui échoue, et la page affiche la dernière entrée sous les bannières
 (`renderLastRun`). Une demande qui échoue passe en `statut: "echec"` avec un
 `resume` : la page en fait une bannière. Objectif : **aucun échec silencieux**.
 
+## La Routine de prospection
+
+Une Routine quotidienne (07:15 UTC) relève les demandes `en_attente` de
+`state.requests`, cherche, fusionne et republie. Son prompt est autonome : il
+contient les familles ICP, les règles de recherche et les schémas JSON, et ne
+dépend d'aucun document externe.
+
+### L'environnement d'exécution est critique
+
+`Artifact` **read** va chercher le contenu sur `*.frame.claudeusercontent.com`.
+`Artifact` **publish** passe par l'API Anthropic, joignable même sans réseau.
+Une Routine dont l'environnement n'autorise pas ce domaine peut donc publier
+mais **jamais lire** — elle s'arrête en ~30 s sans rien produire, et un agent
+peut être tenté de republier à l'aveugle.
+
+C'est ce qui s'est passé le 27/08 : la Routine tournait dans un environnement
+Cowork géré côté serveur, alors que le domaine était autorisé dans
+l'environnement personnel « Par défaut » (`env_017d8G23gzhxzbXBARucHXTz`).
+L'environnement d'une Routine **n'est pas modifiable après création** : il faut
+la recréer en passant `environment_id`.
+
+En cas de panne similaire, le symptôme est net : passages de ~30 s, ~800 tokens
+de sortie, profil identique quelle que soit l'entrée, volume de contexte
+inchangé qu'il y ait ou non une lecture d'artifact.
+
 ## Points ouverts
 
-- `requests` a été vidé par la fusion batch 2 du 27/08 (2 demandes perdues).
+- `requests` a été vidé le 27/08 par un écrasement autorisé : la session ne
+  pouvant pas lire la version live a demandé à l'écraser, et deux demandes
+  sont parties avec. Le prompt actuel interdit désormais toute publication
+  quand la lecture a échoué.
+- L'heure écrite dans `journal` par la Routine ne correspond pas à l'heure UTC
+  (13:47 relevé pour un passage à 09:56 UTC) — cosmétique, à recaler.
