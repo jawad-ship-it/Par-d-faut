@@ -83,6 +83,10 @@ inchangé qu'il y ait ou non une lecture d'artifact.
   `copy` (défaut, fonctionne partout) copie « À / Objet / corps » ; `gmail`,
   `outlook`, `outlookperso` produisent une URL de composition webmail en https,
   que le cadre relaie. N'introduis jamais de `mailto:` ici.
+- **Saisie manuelle** : le crayon du bloc contact ouvre un éditeur (adresse,
+  nature, page de contact). Une adresse saisie ainsi porte `emailManuel: true`
+  et la pastille « adresse saisie » ; les passes automatiques ont pour consigne
+  de ne jamais l'écraser. L'adresse est validée, et le lien doit être http(s).
 - **`contactUrl`** : champ facultatif d'un prospect, page ou formulaire de
   contact. Rendu en bouton « ✎ Formulaire ». C'est la porte de sortie quand
   aucune adresse n'est publiée — une fiche sans email ne doit jamais être une

@@ -148,6 +148,18 @@ details.help summary::before{content:"?"; display:inline-flex; width:18px;height
 .mailtag.ok{background:var(--ok-soft); color:var(--ok)}
 .mailtag.gen{background:var(--info-soft); color:var(--info)}
 .mailtag.none{background:var(--warn-soft); color:var(--warn)}
+.mailtag.man{background:var(--ok-soft); color:var(--ok)}
+.editmail{cursor:pointer; border:1px solid var(--line2); background:var(--surface); color:var(--ink3);
+  border-radius:6px; font-size:11px; line-height:1; padding:4px 6px}
+.editmail:hover{border-color:var(--accent); color:var(--accent)}
+.mailedit{flex:1 1 100%; display:grid; gap:6px; margin-top:8px;
+  padding:10px; border:1px solid var(--line2); border-radius:10px; background:var(--surface2)}
+.mailedit label{font-family:"Spline Sans Mono",monospace; font-size:10px; letter-spacing:.08em;
+  text-transform:uppercase; color:var(--ink3)}
+.mailedit input,.mailedit select{width:100%; font-family:inherit; font-size:13px; padding:7px 9px;
+  border:1px solid var(--line2); border-radius:8px; background:var(--surface); color:var(--ink)}
+.mailedit .row{display:flex; gap:6px; justify-content:flex-end; margin-top:2px}
+.mailedit .err{color:var(--accent); font-size:12px}
 .actions{display:flex; gap:6px; flex-wrap:wrap}
 .abtn{display:inline-flex; align-items:center; gap:6px; text-decoration:none; cursor:pointer;
   border:1px solid var(--line2); background:var(--surface2); color:var(--ink);
@@ -731,9 +743,11 @@ function cardEl(p){
   var d=document.createElement('article');
   d.className='card'+(isSel?' sel':'')+(p.statut==='ecarte'?' st-ecarte':'');
   var mailTag = p.email
-    ? (p.emailType==='generique'||p.emailType==='indirect'
-        ? '<span class="mailtag gen">email générique</span>'
-        : '<span class="mailtag ok">email direct</span>')
+    ? (p.emailManuel
+        ? '<span class="mailtag man">adresse saisie</span>'
+        : (p.emailType==='generique'||p.emailType==='indirect'
+            ? '<span class="mailtag gen">email générique</span>'
+            : '<span class="mailtag ok">email direct</span>'))
     : '<span class="mailtag none">email à trouver</span>';
   var srcs=(p.sources||[]).map(function(s){
     var u=safeUrl(s.url);
@@ -754,6 +768,7 @@ function cardEl(p){
     '<div class="contact">'+
       '<div class="who"><div class="n">'+esc(p.contact&&p.contact.nom||'Contact à identifier')+'</div>'+
       '<div class="p">'+esc(p.contact&&p.contact.poste||'')+'</div></div>'+ mailTag +
+      (readOnly?'':'<button class="editmail" data-a="editmail" aria-label="Saisir ou corriger l\'adresse" title="Saisir ou corriger l\'adresse">✎</button>')+
     '</div>'+
     (p.message?'<details class="msg"><summary>Voir le message proposé</summary><div class="body">'+
       '<div class="obj">Objet : '+esc(p.message.objet)+'</div>'+
@@ -779,12 +794,61 @@ function cardEl(p){
   d.querySelector('[data-slot=actions]').appendChild(statutSelect(p,STATUTS));
   var cm=d.querySelector('[data-a=copymsg]');
   if(cm) cm.onclick=function(){ copyText('Objet : '+p.message.objet+'\n\n'+p.message.corps,'Message copié'); };
+  var em=d.querySelector('[data-a=editmail]');
+  if(em) em.onclick=function(){ openMailEditor(d,p); };
   var cmail=d.querySelector('[data-a=copymail]');
   if(cmail) cmail.onclick=function(){ copyText(p.email,'Adresse copiée'); };
   var wr=d.querySelector('[data-a=write]');
   if(wr) wr.onclick=function(){ copyText(mailPlainText(p),"Adresse et message copiés — collez-les dans votre messagerie"); };
   return d;
 }
+/* Saisie manuelle d'une adresse trouvée à la main. Une adresse ainsi saisie est
+   marquée `emailManuel` : les passes automatiques ont pour consigne de ne jamais
+   l'écraser. */
+function isEmail(v){ return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v); }
+function openMailEditor(card, p){
+  if(card.querySelector('.mailedit')) return;
+  var box=document.createElement('div'); box.className='mailedit';
+  box.innerHTML=
+    '<div><label for="me-mail">Adresse email</label>'+
+    '<input id="me-mail" type="email" inputmode="email" autocomplete="off" placeholder="prenom.nom@organisation.fr" value="'+esc(p.email||'')+'"></div>'+
+    '<div><label for="me-type">Nature de l\'adresse</label>'+
+    '<select id="me-type">'+
+      '<option value="direct">Nominative (une personne)</option>'+
+      '<option value="generique">Générique (contact@…)</option>'+
+      '<option value="indirect">Service ou agence de presse</option>'+
+    '</select></div>'+
+    '<div><label for="me-url">Page ou formulaire de contact (facultatif)</label>'+
+    '<input id="me-url" type="url" autocomplete="off" placeholder="https://…" value="'+esc(p.contactUrl||'')+'"></div>'+
+    '<div class="err" hidden></div>'+
+    '<div class="row">'+
+      '<button class="btn small ghost" data-a="me-cancel">Annuler</button>'+
+      '<button class="btn small primary" data-a="me-ok">Enregistrer</button>'+
+    '</div>';
+  card.querySelector('.contact').appendChild(box);
+  var mail=box.querySelector('#me-mail'), type=box.querySelector('#me-type'),
+      url=box.querySelector('#me-url'), err=box.querySelector('.err');
+  type.value = (p.emailType==='generique'||p.emailType==='indirect') ? p.emailType : 'direct';
+  mail.focus(); mail.select();
+  function fail(msg){ err.textContent=msg; err.hidden=false; }
+  function save(){
+    var v=mail.value.trim(), u=url.value.trim();
+    if(v && !isEmail(v)) return fail("Cette adresse ne ressemble pas à une adresse email.");
+    if(u && !safeUrl(u)) return fail("Le lien doit commencer par http:// ou https://.");
+    if(v){ p.email=v; p.emailType=type.value; p.emailManuel=true; }
+    else { p.email=null; p.emailType=null; delete p.emailManuel; }
+    p.contactUrl = u || null;
+    scheduleSave(); render();
+    toast(v ? "Adresse enregistrée" : "Adresse retirée");
+  }
+  box.querySelector('[data-a=me-ok]').onclick=save;
+  box.querySelector('[data-a=me-cancel]').onclick=function(){ box.remove(); };
+  box.addEventListener('keydown',function(e){
+    if(e.key==='Enter' && e.target.tagName==='INPUT'){ e.preventDefault(); save(); }
+    if(e.key==='Escape'){ e.preventDefault(); box.remove(); }
+  });
+}
+
 function renderCards(host,list){
   var g=document.createElement('div'); g.className='grid';
   list.forEach(function(p){ g.appendChild(cardEl(p)); });
