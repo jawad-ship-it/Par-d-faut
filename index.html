@@ -56,6 +56,11 @@ a{color:var(--info)}
 .brand h1{font-family:"Syne",sans-serif; font-weight:800; font-size:22px; margin:0; letter-spacing:.01em; line-height:1.1}
 .brand h1 .dot{color:var(--accent)}
 .brand .sub{font-family:"Spline Sans Mono",monospace; font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--ink3)}
+.mailer{display:flex; align-items:center; gap:6px; font-family:"Spline Sans Mono",monospace;
+  font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink3)}
+.mailer select{font-family:inherit; font-size:11px; text-transform:none; letter-spacing:0;
+  padding:3px 6px; border:1px solid var(--line2); border-radius:6px;
+  background:var(--surface); color:var(--ink2)}
 .savechip{font-family:"Spline Sans Mono",monospace; font-size:11px; color:var(--ink3); display:flex; align-items:center; gap:6px}
 .savechip .led{width:7px;height:7px;border-radius:50%;background:var(--ok)}
 .savechip.busy .led{background:var(--warn); animation:pulse 1s infinite}
@@ -279,6 +284,9 @@ table.tv .rowactions .abtn{padding:3px 8px; font-size:11.5px}
       <h1>RADAR<span class="dot">.</span> <span style="font-weight:700">PAF&nbsp;ATELIER</span></h1>
       <span class="sub">Prospection commerciale · scénographie &amp; architecture</span>
     </div>
+    <label class="mailer"><span>Écrire via</span>
+      <select id="mailer" aria-label="Messagerie utilisée par le bouton Écrire"></select>
+    </label>
     <span class="savechip" id="savechip"><span class="led"></span><span id="savetxt">enregistré</span></span>
     <button class="btn primary" id="btnLaunch">⌖ Lancer une prospection</button>
   </div>
@@ -426,21 +434,38 @@ function siteUrl(s){
   if(/^https?:\/\//i.test(s)) return safeUrl(s);
   return /^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(s) ? 'https://'+s : '';
 }
-// Les liens mailto: ne sont pas relayés hors du cadre comme le sont http(s) :
-// selon le visualiseur, « Écrire » peut n'avoir aucun effet visible. On le dit
-// une fois, et chaque fiche offre de quoi copier adresse et message.
-var mailHintShown=false;
-function mailHint(){
-  if(mailHintShown) return;
-  mailHintShown=true;
-  setTimeout(function(){
-    toast("Si votre messagerie ne s'est pas ouverte : ⧉ copie l'adresse, et « Voir le message proposé » le texte.");
-  },1400);
-}
 function liUrl(p){ return "https://www.linkedin.com/search/results/people/?keywords="+encodeURIComponent((p.contact&&p.contact.nom?p.contact.nom+" ":"")+p.entreprise); }
 function gUrl(p){ return "https://www.google.com/search?q="+encodeURIComponent((p.contact&&p.contact.nom?'"'+p.contact.nom+'" ':"")+p.entreprise+" email contact"); }
-function mailtoUrl(p){
-  return "mailto:"+encodeURIComponent(p.email||"")+"?subject="+encodeURIComponent(p.message&&p.message.objet||"")+"&body="+encodeURIComponent(p.message&&p.message.corps||"");
+/* Les liens mailto: ne franchissent pas le cadre du visualiseur : cliquer
+   n'ouvrait aucune messagerie et ne produisait rien. Les liens http(s), eux,
+   sont relayés — d'où ces URL de composition webmail. « Copier » reste le
+   choix par défaut : il fonctionne partout, quelle que soit la messagerie. */
+var MAILERS=[
+  ["copy","Copier (presse-papiers)"],
+  ["gmail","Gmail"],
+  ["outlook","Outlook / Microsoft 365"],
+  ["outlookperso","Outlook.com (perso)"]
+];
+function mailerPref(){
+  try{
+    var v=localStorage.getItem('paf-mailer');
+    if(v && MAILERS.some(function(m){return m[0]===v;})) return v;
+  }catch(e){}
+  return 'copy';
+}
+function mailSubject(p){ return (p.message&&p.message.objet)||''; }
+function mailBody(p){ return (p.message&&p.message.corps)||''; }
+function composeUrl(p, mailer){
+  var to=encodeURIComponent(p.email||''),
+      su=encodeURIComponent(mailSubject(p)),
+      bo=encodeURIComponent(mailBody(p));
+  if(mailer==='gmail')        return 'https://mail.google.com/mail/?view=cm&fs=1&to='+to+'&su='+su+'&body='+bo;
+  if(mailer==='outlook')      return 'https://outlook.office.com/mail/deeplink/compose?to='+to+'&subject='+su+'&body='+bo;
+  if(mailer==='outlookperso') return 'https://outlook.live.com/mail/0/deeplink/compose?to='+to+'&subject='+su+'&body='+bo;
+  return '';
+}
+function mailPlainText(p){
+  return 'À : '+(p.email||'')+'\nObjet : '+mailSubject(p)+'\n\n'+mailBody(p);
 }
 function statutLabel(code){ var f=STATUTS.find(function(s){return s[0]===code;}); return f?f[1]:code; }
 function daysTo(dateStr){
@@ -737,9 +762,12 @@ function cardEl(p){
     '</div></details>':'')+
     '<div class="actions" data-slot="actions">'+
       (p.email
-        ? '<a class="abtn main" data-a="write" href="'+esc(mailtoUrl(p))+'">✉ Écrire</a>'+
-          '<button class="abtn" data-a="copymail" title="Copier l\'adresse">⧉ Adresse</button>'
-        : '<span class="abtn main" aria-disabled="true" title="Adresse manquante — utilisez LinkedIn ou la recherche">✉ Écrire</span>')+
+        ? (composeUrl(p,mailerPref())
+            ? '<a class="abtn main" href="'+esc(composeUrl(p,mailerPref()))+'" target="_blank" rel="noopener">✉ Écrire</a>'
+            : '<button class="abtn main" data-a="write">✉ Écrire</button>')+
+          '<button class="abtn" data-a="copymail" title="Copier l\'adresse seule">⧉ Adresse</button>'
+        : '<span class="abtn main" aria-disabled="true" title="Adresse manquante — utilisez le formulaire, LinkedIn ou la recherche">✉ Écrire</span>')+
+      (safeUrl(p.contactUrl)?'<a class="abtn" href="'+esc(safeUrl(p.contactUrl))+'" target="_blank" rel="noopener">✎ Formulaire</a>':'')+
       '<a class="abtn" href="'+esc(liUrl(p))+'" target="_blank" rel="noopener">in LinkedIn</a>'+
       '<a class="abtn" href="'+esc(gUrl(p))+'" target="_blank" rel="noopener">⌕ Chercher</a>'+
       (siteUrl(p.site)?'<a class="abtn" href="'+esc(siteUrl(p.site))+'" target="_blank" rel="noopener">Site</a>':'')+
@@ -754,7 +782,7 @@ function cardEl(p){
   var cmail=d.querySelector('[data-a=copymail]');
   if(cmail) cmail.onclick=function(){ copyText(p.email,'Adresse copiée'); };
   var wr=d.querySelector('[data-a=write]');
-  if(wr) wr.onclick=mailHint;
+  if(wr) wr.onclick=function(){ copyText(mailPlainText(p),"Adresse et message copiés — collez-les dans votre messagerie"); };
   return d;
 }
 function renderCards(host,list){
@@ -810,7 +838,11 @@ function renderTable(host,list){
       '<td><div class="ent" style="font-weight:600">'+esc(p.contact&&p.contact.nom||'—')+'</div><div class="sub">'+esc(p.contact&&p.contact.poste||'')+'</div></td>'+
       '<td data-slot="st"></td>'+
       '<td><div class="rowactions">'+
-        (p.email?'<a class="abtn main" href="'+esc(mailtoUrl(p))+'">✉</a>':'<span class="abtn main" aria-disabled="true">✉</span>')+
+        (p.email
+          ? (composeUrl(p,mailerPref())
+              ? '<a class="abtn main" href="'+esc(composeUrl(p,mailerPref()))+'" target="_blank" rel="noopener" title="Écrire">✉</a>'
+              : '<button class="abtn main" data-a="write" title="Copier adresse et message">✉</button>')
+          : '<span class="abtn main" aria-disabled="true" title="Adresse manquante">✉</span>')+
         '<a class="abtn" href="'+esc(liUrl(p))+'" target="_blank" rel="noopener">in</a>'+
         '<a class="abtn" href="'+esc(gUrl(p))+'" target="_blank" rel="noopener">⌕</a>'+
       '</div></td>';
@@ -819,6 +851,8 @@ function renderTable(host,list){
       if(selected[p.id]) delete selected[p.id]; else selected[p.id]=true;
       render();
     };
+    var trw=tr.querySelector('[data-a=write]');
+    if(trw) trw.onclick=function(){ copyText(mailPlainText(p),"Adresse et message copiés"); };
     tr.querySelector('[data-slot=st]').appendChild(statutSelect(p,STATUTS));
     tb.appendChild(tr);
   });
@@ -857,7 +891,8 @@ function renderPipe(host,list){
           '<button data-a="prev" title="Statut précédent"'+(ci===0?' disabled':'')+'>‹</button>'+
           '<button data-a="next" title="Statut suivant"'+(ci===PIPE_COLS.length-1?' disabled':'')+'>›</button>'+
           '<span class="sp"></span>'+
-          (p.email?'<a class="abtn" style="padding:2px 8px" href="'+esc(mailtoUrl(p))+'">✉</a>':'')+
+          (p.email&&composeUrl(p,mailerPref())
+            ? '<a class="abtn" style="padding:2px 8px" href="'+esc(composeUrl(p,mailerPref()))+'" target="_blank" rel="noopener">✉</a>' : '')+
           '<a class="abtn" style="padding:2px 8px" href="'+esc(liUrl(p))+'" target="_blank" rel="noopener">in</a>'+
         '</div>';
       var bp=c.querySelector('[data-a=prev]'), bn=c.querySelector('[data-a=next]');
@@ -979,10 +1014,9 @@ $('selCopy').onclick=function(){
 };
 $('selMail').onclick=function(){
   var withMail=selectedProspects().filter(function(p){return p.email;});
-  if(!withMail.length){ toast("Aucune adresse email connue — utilisez LinkedIn sur chaque fiche"); return; }
-  var first=withMail[0];
-  window.location.href=mailtoUrl(first);
-  if(withMail.length>1) toast("Messagerie ouverte pour "+first.entreprise+" — répétez pour les autres fiches");
+  if(!withMail.length){ toast("Aucune adresse email connue — utilisez le formulaire ou LinkedIn sur chaque fiche"); return; }
+  copyText(withMail.map(mailPlainText).join('\n\n———\n\n'),
+    withMail.length+" message(s) copié(s) — collez-les dans votre messagerie");
 };
 $('selDone').onclick=function(){
   selectedProspects().forEach(function(p){ p.statut='contacte'; });
@@ -1095,6 +1129,21 @@ document.addEventListener('visibilitychange', function(){
   if(document.visibilityState==='hidden') flushSave();
 });
 window.addEventListener('pagehide', flushSave);
+
+/* ---------------- choix de la messagerie ---------------- */
+(function(){
+  var sel=$('mailer');
+  sel.innerHTML=MAILERS.map(function(m){
+    return '<option value="'+m[0]+'"'+(m[0]===mailerPref()?' selected':'')+'>'+esc(m[1])+'</option>';
+  }).join('');
+  sel.onchange=function(){
+    try{ localStorage.setItem('paf-mailer', sel.value); }catch(e){}
+    render();
+    toast(sel.value==='copy'
+      ? "« Écrire » copiera l'adresse et le message"
+      : "« Écrire » ouvrira "+MAILERS.filter(function(m){return m[0]===sel.value;})[0][1]);
+  };
+})();
 
 /* ---------------- filters events ---------------- */
 $('fVille').onchange=render;

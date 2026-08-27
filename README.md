@@ -76,10 +76,17 @@ inchangé qu'il y ait ou non une lecture d'artifact.
   sauvegarde suspendue) sont posées ailleurs et survivent au rendu.
 - **URL externes** : `safeUrl()` n'accepte que `http(s)`, `siteUrl()` normalise
   un nom d'hôte nu. Un lien invalide s'affiche en texte, jamais en `<a href>`.
-- **`mailto:`** : les liens `mailto:` ne sont pas relayés hors du cadre comme le
-  sont les liens http(s) ; selon le visualiseur, « Écrire » peut n'avoir aucun
-  effet. Chaque fiche porte donc « ⧉ Adresse », et un message d'aide s'affiche
-  une fois par session au premier clic sur « Écrire ».
+- **Écrire** : `mailto:` NE FONCTIONNE PAS — ces liens ne franchissent pas le
+  cadre du visualiseur, qui ne relaie que `http(s)`. Vérifié en production : le
+  bouton ne produisait rien. Le code n'en contient plus aucun. À la place, un
+  sélecteur « Écrire via » dans l'en-tête (mémorisé en `localStorage`) :
+  `copy` (défaut, fonctionne partout) copie « À / Objet / corps » ; `gmail`,
+  `outlook`, `outlookperso` produisent une URL de composition webmail en https,
+  que le cadre relaie. N'introduis jamais de `mailto:` ici.
+- **`contactUrl`** : champ facultatif d'un prospect, page ou formulaire de
+  contact. Rendu en bouton « ✎ Formulaire ». C'est la porte de sortie quand
+  aucune adresse n'est publiée — une fiche sans email ne doit jamais être une
+  impasse.
 
 ## Points ouverts
 
