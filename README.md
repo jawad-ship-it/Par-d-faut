@@ -65,6 +65,22 @@ En cas de panne similaire, le symptôme est net : passages de ~30 s, ~800 tokens
 de sortie, profil identique quelle que soit l'entrée, volume de contexte
 inchangé qu'il y ait ou non une lecture d'artifact.
 
+## Conventions de l'interface
+
+- **Tris du tableau** : `sortValue()` centralise la valeur triée. `contact` trie
+  sur `contact.nom` (le champ est un objet), `famille` sur le libellé et non sur
+  la clé `"1".."7"`, `statut` sur l'ordre du pipeline avec les écartés et les
+  statuts inconnus rejetés en fin. Les chaînes passent par `localeCompare`.
+- **Bannières** : `renderRequests()` est appelé à chaque rendu et ne retire que
+  les bannières portant `data-req`. Les bannières système (lecture seule,
+  sauvegarde suspendue) sont posées ailleurs et survivent au rendu.
+- **URL externes** : `safeUrl()` n'accepte que `http(s)`, `siteUrl()` normalise
+  un nom d'hôte nu. Un lien invalide s'affiche en texte, jamais en `<a href>`.
+- **`mailto:`** : les liens `mailto:` ne sont pas relayés hors du cadre comme le
+  sont les liens http(s) ; selon le visualiseur, « Écrire » peut n'avoir aucun
+  effet. Chaque fiche porte donc « ⧉ Adresse », et un message d'aide s'affiche
+  une fois par session au premier clic sur « Écrire ».
+
 ## Points ouverts
 
 - `requests` a été vidé le 27/08 par un écrasement autorisé : la session ne

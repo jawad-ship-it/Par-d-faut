@@ -416,6 +416,27 @@ function copyText(txt, okMsg){
     navigator.clipboard.writeText(txt).then(function(){toast(okMsg);},fallback);
   } else fallback();
 }
+function safeUrl(u){
+  u=String(u==null?'':u).trim();
+  return /^https?:\/\//i.test(u) ? u : '';
+}
+function siteUrl(s){
+  s=String(s==null?'':s).trim();
+  if(!s) return '';
+  if(/^https?:\/\//i.test(s)) return safeUrl(s);
+  return /^[\w.-]+\.[a-z]{2,}(\/|$)/i.test(s) ? 'https://'+s : '';
+}
+// Les liens mailto: ne sont pas relayés hors du cadre comme le sont http(s) :
+// selon le visualiseur, « Écrire » peut n'avoir aucun effet visible. On le dit
+// une fois, et chaque fiche offre de quoi copier adresse et message.
+var mailHintShown=false;
+function mailHint(){
+  if(mailHintShown) return;
+  mailHintShown=true;
+  setTimeout(function(){
+    toast("Si votre messagerie ne s'est pas ouverte : ⧉ copie l'adresse, et « Voir le message proposé » le texte.");
+  },1400);
+}
 function liUrl(p){ return "https://www.linkedin.com/search/results/people/?keywords="+encodeURIComponent((p.contact&&p.contact.nom?p.contact.nom+" ":"")+p.entreprise); }
 function gUrl(p){ return "https://www.google.com/search?q="+encodeURIComponent((p.contact&&p.contact.nom?'"'+p.contact.nom+'" ':"")+p.entreprise+" email contact"); }
 function mailtoUrl(p){
@@ -546,6 +567,10 @@ function addBanner(kind,title,text){
   return d;
 }
 function renderRequests(){
+  // ne retirer que les bannières de demandes : celles du système (lecture seule,
+  // sauvegarde suspendue) sont posées ailleurs et doivent survivre au rendu
+  var host=$('banners');
+  Array.prototype.slice.call(host.querySelectorAll('[data-req]')).forEach(function(el){ el.remove(); });
   (state.requests||[]).slice().reverse().forEach(function(rq){
     if(rq.statut==='en_attente'){
       var types=(rq.types&&rq.types.length?rq.types:['prospects']).map(function(t){return t==='appels'?'appels à projets':'entreprises';}).join(' + ');
@@ -553,6 +578,7 @@ function renderRequests(){
         'Demande du '+rq.date+' ('+types+') · '+(rq.familles||[]).map(function(f){return FAM[f]||f;}).join(', ')+
         (rq.consignes?' · « '+rq.consignes+' »':'')+
         '. Claude cherche : les résultats apparaîtront ici automatiquement.');
+      d.setAttribute('data-req','1');
       var row=document.createElement('div'); row.className='req'; row.style.marginTop='6px';
       row.innerHTML='<span class="tag p">EN COURS</span>';
       var btn=document.createElement('button'); btn.className='btn small ghost'; btn.textContent='Annuler la demande';
@@ -563,6 +589,7 @@ function renderRequests(){
       var echec=rq.statut==='echec';
       var d2=addBanner(echec?'':'info',
         (echec?'Prospection en échec — ':'Prospection terminée — ')+rq.ville, rq.resume);
+      d2.setAttribute('data-req','1');
       var ok=document.createElement('button'); ok.className='btn small'; ok.textContent='OK, masquer';
       ok.style.marginTop='6px';
       ok.onclick=function(){ rq.vu=true; d2.remove(); scheduleSave(); };
@@ -684,7 +711,9 @@ function cardEl(p){
         : '<span class="mailtag ok">email direct</span>')
     : '<span class="mailtag none">email à trouver</span>';
   var srcs=(p.sources||[]).map(function(s){
-    return '<a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+esc(s.label)+'</a>';
+    var u=safeUrl(s.url);
+    return u ? '<a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(s.label)+'</a>'
+             : esc(s.label);
   }).join(' · ');
   d.innerHTML=
     '<div class="card-top">'+
@@ -708,11 +737,12 @@ function cardEl(p){
     '</div></details>':'')+
     '<div class="actions" data-slot="actions">'+
       (p.email
-        ? '<a class="abtn main" href="'+esc(mailtoUrl(p))+'">✉ Écrire</a>'
+        ? '<a class="abtn main" data-a="write" href="'+esc(mailtoUrl(p))+'">✉ Écrire</a>'+
+          '<button class="abtn" data-a="copymail" title="Copier l\'adresse">⧉ Adresse</button>'
         : '<span class="abtn main" aria-disabled="true" title="Adresse manquante — utilisez LinkedIn ou la recherche">✉ Écrire</span>')+
       '<a class="abtn" href="'+esc(liUrl(p))+'" target="_blank" rel="noopener">in LinkedIn</a>'+
       '<a class="abtn" href="'+esc(gUrl(p))+'" target="_blank" rel="noopener">⌕ Chercher</a>'+
-      (p.site?'<a class="abtn" href="https://'+esc(p.site)+'" target="_blank" rel="noopener">Site</a>':'')+
+      (siteUrl(p.site)?'<a class="abtn" href="'+esc(siteUrl(p.site))+'" target="_blank" rel="noopener">Site</a>':'')+
     '</div>';
   d.querySelector('[data-a=sel]').onclick=function(){
     if(selected[p.id]) delete selected[p.id]; else selected[p.id]=true;
@@ -721,6 +751,10 @@ function cardEl(p){
   d.querySelector('[data-slot=actions]').appendChild(statutSelect(p,STATUTS));
   var cm=d.querySelector('[data-a=copymsg]');
   if(cm) cm.onclick=function(){ copyText('Objet : '+p.message.objet+'\n\n'+p.message.corps,'Message copié'); };
+  var cmail=d.querySelector('[data-a=copymail]');
+  if(cmail) cmail.onclick=function(){ copyText(p.email,'Adresse copiée'); };
+  var wr=d.querySelector('[data-a=write]');
+  if(wr) wr.onclick=mailHint;
   return d;
 }
 function renderCards(host,list){
@@ -731,14 +765,25 @@ function renderCards(host,list){
 }
 
 /* ---------------- view: table ---------------- */
+function sortValue(p, key){
+  if(key==='score')   return p.scoreNum||0;
+  // écartés et statuts inconnus en fin de tri croissant, jamais en tête
+  if(key==='statut'){ var i=PIPE_COLS.indexOf(p.statut); return i<0 ? PIPE_COLS.length : i; }
+  if(key==='contact') return ((p.contact&&p.contact.nom)||'').toLowerCase();   // objet : trier sur le nom
+  if(key==='famille') return (FAM[String(p.famille)]||'').toLowerCase();        // libellé, pas la clé
+  return (p[key]||'').toString().toLowerCase();
+}
 function sortList(list){
   var l=list.slice();
   l.sort(function(a,b){
-    var va,vb;
-    if(sortKey==='score'){ va=a.scoreNum||0; vb=b.scoreNum||0; }
-    else if(sortKey==='statut'){ va=PIPE_COLS.indexOf(a.statut); vb=PIPE_COLS.indexOf(b.statut); }
-    else { va=(a[sortKey]||'').toString().toLowerCase(); vb=(b[sortKey]||'').toString().toLowerCase(); }
-    if(va<vb) return -1*sortDir; if(va>vb) return 1*sortDir;
+    var va=sortValue(a,sortKey), vb=sortValue(b,sortKey);
+    if(typeof va==='string' && typeof vb==='string'){
+      var c=va.localeCompare(vb);            // localeCompare : « É » se range avec « E »
+      if(c) return c*sortDir;
+    } else {
+      if(va<vb) return -1*sortDir;
+      if(va>vb) return 1*sortDir;
+    }
     return a.entreprise.localeCompare(b.entreprise);
   });
   return l;
@@ -858,14 +903,33 @@ function renderAppels(host){
         (a.budget?'<span class="budget">'+esc(a.budget)+'</span>':'')+
       '</div>'+
       '<p class="signal">'+esc(a.resume||'')+'</p>'+
-      ((a.sources&&a.sources.length)?'<div class="srcs">Sources : '+a.sources.map(function(s){return '<a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+esc(s.label)+'</a>';}).join(' · ')+'</div>':'')+
+      ((a.sources&&a.sources.length)?'<div class="srcs">Sources : '+a.sources.map(function(s){
+        var u=safeUrl(s.url);
+        return u ? '<a href="'+esc(u)+'" target="_blank" rel="noopener">'+esc(s.label)+'</a>' : esc(s.label);
+      }).join(' · ')+'</div>':'')+
       '<div class="actions" data-slot="actions">'+
-        (a.lien?'<a class="abtn main" href="'+esc(a.lien)+'" target="_blank" rel="noopener">Voir l\'appel ↗</a>':'')+
+        (safeUrl(a.lien)?'<a class="abtn main" href="'+esc(safeUrl(a.lien))+'" target="_blank" rel="noopener">Voir l\'appel ↗</a>':'')+
       '</div>';
     d.querySelector('[data-slot=actions]').appendChild(statutSelect(a,A_STATUTS));
     g.appendChild(d);
   });
   host.appendChild(g);
+
+  var bar=document.createElement('div');
+  bar.style.cssText='display:flex; justify-content:flex-end; margin-top:12px';
+  var exp=document.createElement('button'); exp.className='btn small'; exp.textContent='Exporter CSV';
+  exp.onclick=function(){
+    var rows=[["Titre","Organisme","Ville","Type","Date limite","Statut","Budget","Résumé","Lien"]];
+    list.forEach(function(a){
+      var st=A_STATUTS.find(function(s){return s[0]===a.statut;});
+      rows.push([a.titre,a.organisme||'',a.ville||'',A_TYPES[a.type]||a.type||'',a.deadline||'',
+        st?st[1]:a.statut||'',a.budget||'',a.resume||'',safeUrl(a.lien)]);
+    });
+    exportCsv(rows,'appels_paf');
+  };
+  bar.appendChild(exp);
+  host.appendChild(bar);
+
   var veille=document.createElement('div'); veille.className='veille';
   veille.innerHTML='<b>Veille continue :</b> '+
     '<a href="https://www.francemarches.com/appels-offre/scenographie-exposition" target="_blank" rel="noopener">Francemarches — scénographie</a> · '+
@@ -899,6 +963,7 @@ function render(){
   var ids=Object.keys(selected).filter(function(id){return (state.prospects||[]).some(function(p){return p.id===id;});});
   $('selbar').classList.toggle('show', ids.length>0 && view!=='appels');
   $('selN').textContent = ids.length+' sélectionné'+(ids.length>1?'s':'');
+  renderRequests();
   stashUi();
 }
 function selectedProspects(){
@@ -927,6 +992,21 @@ $('selDrop').onclick=function(){
   selectedProspects().forEach(function(p){ p.statut='ecarte'; });
   selected={}; scheduleSave(); render(); toast("Écartés");
 };
+function exportCsv(rows, base){
+  // séparateur « ; » et BOM : Excel francophone ouvre le fichier sans assistant d'import
+  var csv='﻿'+rows.map(function(r){
+    return r.map(function(c){ return '"'+String(c==null?'':c).replace(/"/g,'""')+'"'; }).join(';');
+  }).join('\n');
+  if(!dlNS){ copyText(csv,"Export copié dans le presse-papiers (téléchargement indisponible ici)"); return; }
+  dlNS.save({filename:base+'.csv',data:csv}).then(function(){ toast("Fichier enregistré"); })
+  .catch(function(err){
+    if(err&&err.code==='extension_not_enabled'){
+      dlNS.save({filename:base+'.txt',data:csv}).then(function(){toast("Fichier enregistré (.txt)");})
+        .catch(function(){ copyText(csv,"Export copié dans le presse-papiers"); });
+    } else if(err&&err.code==='declined'){ /* rien */ }
+    else copyText(csv,"Export copié dans le presse-papiers");
+  });
+}
 $('selCsv').onclick=function(){
   var rows=[["Entreprise","Ville","Famille","Score ICP","Statut","Contact","Poste","Email","Signal","Sources"]];
   var pool=selectedProspects(); if(!pool.length) pool=filteredProspects();
@@ -935,19 +1015,32 @@ $('selCsv').onclick=function(){
       p.contact&&p.contact.nom||'',p.contact&&p.contact.poste||'',p.email||'',
       p.signal||'',(p.sources||[]).map(function(s){return s.url;}).join(' ')]);
   });
-  var csv='﻿'+rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"';}).join(';');}).join('\n');
-  if(!dlNS){ copyText(csv,"Export copié dans le presse-papiers (téléchargement indisponible ici)"); return; }
-  dlNS.save({filename:'prospects_paf.csv',data:csv}).then(function(){ toast("Fichier enregistré"); })
-  .catch(function(err){
-    if(err&&err.code==='extension_not_enabled'){
-      dlNS.save({filename:'prospects_paf.txt',data:csv}).then(function(){toast("Fichier enregistré (.txt)");})
-        .catch(function(){ copyText(csv,"Export copié dans le presse-papiers"); });
-    } else if(err&&err.code==='declined'){ /* rien */ }
-    else copyText(csv,"Export copié dans le presse-papiers");
-  });
+  exportCsv(rows,'prospects_paf');
 };
 
 /* ---------------- modal ---------------- */
+var lastFocus=null;
+function closeModal(){
+  $('overlay').classList.remove('show');
+  if(lastFocus && lastFocus.focus){ try{ lastFocus.focus(); }catch(e){} }
+  lastFocus=null;
+}
+function modalFocusables(){
+  var els=$('overlay').querySelectorAll('button,input,select,textarea,a[href]');
+  return Array.prototype.slice.call(els).filter(function(el){
+    return !el.disabled && el.offsetParent!==null;
+  });
+}
+document.addEventListener('keydown', function(e){
+  if(!$('overlay').classList.contains('show')) return;
+  if(e.key==='Escape'){ e.preventDefault(); closeModal(); return; }
+  if(e.key!=='Tab') return;
+  var f=modalFocusables();
+  if(!f.length) return;
+  var first=f[0], last=f[f.length-1];
+  if(e.shiftKey && document.activeElement===first){ e.preventDefault(); last.focus(); }
+  else if(!e.shiftKey && document.activeElement===last){ e.preventDefault(); first.focus(); }
+});
 function openModal(){
   var mv=$('mVille');
   mv.innerHTML=CITIES.map(function(c){return '<option'+(c==='Paris'?' selected':'')+'>'+c+'</option>';}).join('')+
@@ -961,11 +1054,14 @@ function openModal(){
   });
   function syncFams(){ $('mFamsRow').style.opacity = $('tProspects').checked ? 1 : .45; }
   $('tProspects').onchange=syncFams; syncFams();
+  lastFocus=document.activeElement;
   $('overlay').classList.add('show');
+  var f=modalFocusables();
+  if(f.length) f[0].focus();
 }
 $('btnLaunch').onclick=openModal;
-$('mCancel').onclick=function(){ $('overlay').classList.remove('show'); };
-$('overlay').addEventListener('click',function(e){ if(e.target===this) this.classList.remove('show'); });
+$('mCancel').onclick=closeModal;
+$('overlay').addEventListener('click',function(e){ if(e.target===this) closeModal(); });
 $('mGo').onclick=function(){
   var types=[];
   if($('tProspects').checked) types.push('prospects');
@@ -981,10 +1077,24 @@ $('mGo').onclick=function(){
     nombre:parseInt($('mNb').value,10), consignes:$('mNotes').value.trim(),
     statut:'en_attente', date:new Date().toISOString().slice(0,10)
   });
-  $('overlay').classList.remove('show');
+  closeModal();
   toast("Demande envoyée à Claude — la page se mettra à jour");
+  render();
   scheduleSave();
 };
+
+/* ---------------- filet de sécurité à la fermeture ----------------
+   Le debounce est de 1,8 s : fermer l'onglet dans cet intervalle perdait la
+   modification. On tente l'enregistrement dès que la page passe en arrière-plan. */
+function flushSave(){
+  if(readOnly || !pending) return;
+  clearTimeout(saveTimer);
+  doSave();
+}
+document.addEventListener('visibilitychange', function(){
+  if(document.visibilityState==='hidden') flushSave();
+});
+window.addEventListener('pagehide', flushSave);
 
 /* ---------------- filters events ---------------- */
 $('fVille').onchange=render;
@@ -1010,7 +1120,6 @@ if(ui){
   if(ui.statut) $('fStatut').value = ui.statut;
   render();
 }
-renderRequests();
 setSave('ro','connexion…');
 
 if(window.claude && window.claude.use){
