@@ -1,0 +1,999 @@
+<title>Radar PAF</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Syne:wght@700;800&family=Public+Sans:wght@400;500;600;700&family=Spline+Sans+Mono:wght@400;500;600&display=swap">
+<style>
+:root{
+  --bg:#F2F1ED; --surface:#FBFAF7; --surface2:#F6F4EF;
+  --ink:#1D1B18; --ink2:#5C574E; --ink3:#8A8479;
+  --line:#DDD9D0; --line2:#CDC8BD;
+  --accent:#D8401F; --accent-ink:#FFFFFF; --accent-soft:#F7E2DA;
+  --ok:#2F7D4F; --ok-soft:#E2EFE6;
+  --warn:#A96F14; --warn-soft:#F4EAD3;
+  --info:#31589E; --info-soft:#E3E9F4;
+  --muted-soft:#EAE7E0;
+  --shadow:0 1px 2px rgba(29,27,24,.05),0 10px 28px rgba(29,27,24,.08);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#161411; --surface:#201E1A; --surface2:#26231E;
+    --ink:#EFEBE3; --ink2:#B6AEA1; --ink3:#867F72;
+    --line:#37332C; --line2:#453F36;
+    --accent:#FF5B36; --accent-ink:#200A05; --accent-soft:#3B2119;
+    --ok:#72C093; --ok-soft:#20342A;
+    --warn:#D9A84E; --warn-soft:#372E1B;
+    --info:#93ADDF; --info-soft:#222C3F;
+    --muted-soft:#2B2822;
+    --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.45);
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#161411; --surface:#201E1A; --surface2:#26231E;
+  --ink:#EFEBE3; --ink2:#B6AEA1; --ink3:#867F72;
+  --line:#37332C; --line2:#453F36;
+  --accent:#FF5B36; --accent-ink:#200A05; --accent-soft:#3B2119;
+  --ok:#72C093; --ok-soft:#20342A;
+  --warn:#D9A84E; --warn-soft:#372E1B;
+  --info:#93ADDF; --info-soft:#222C3F;
+  --muted-soft:#2B2822;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 10px 28px rgba(0,0,0,.45);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{
+  margin:0; background:var(--bg); color:var(--ink);
+  font-family:"Public Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  font-size:15px; line-height:1.5;
+}
+button{font-family:inherit}
+a{color:var(--info)}
+:focus-visible{outline:2px solid var(--accent); outline-offset:2px; border-radius:4px}
+
+/* ---------- header ---------- */
+.topbar{position:sticky; top:0; z-index:40; background:var(--bg); border-bottom:1px solid var(--line)}
+.topbar-in{max-width:1280px; margin:0 auto; padding:14px 20px 12px; display:flex; align-items:center; gap:16px; flex-wrap:wrap}
+.brand{display:flex; flex-direction:column; gap:1px; margin-right:auto}
+.brand h1{font-family:"Syne",sans-serif; font-weight:800; font-size:22px; margin:0; letter-spacing:.01em; line-height:1.1}
+.brand h1 .dot{color:var(--accent)}
+.brand .sub{font-family:"Spline Sans Mono",monospace; font-size:10.5px; letter-spacing:.14em; text-transform:uppercase; color:var(--ink3)}
+.savechip{font-family:"Spline Sans Mono",monospace; font-size:11px; color:var(--ink3); display:flex; align-items:center; gap:6px}
+.savechip .led{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.savechip.busy .led{background:var(--warn); animation:pulse 1s infinite}
+.savechip.ro .led{background:var(--ink3)}
+@keyframes pulse{50%{opacity:.35}}
+@media (prefers-reduced-motion:reduce){ *{animation:none!important; transition:none!important} }
+
+.btn{display:inline-flex; align-items:center; gap:8px; cursor:pointer; border:1px solid var(--line2);
+  background:var(--surface); color:var(--ink); padding:8px 14px; border-radius:999px; font-size:13.5px; font-weight:600}
+.btn:hover{border-color:var(--ink3)}
+.btn:disabled{opacity:.45; cursor:not-allowed}
+.btn.primary{background:var(--accent); color:var(--accent-ink); border-color:var(--accent);
+  font-family:"Syne",sans-serif; font-weight:700; font-size:14px; padding:10px 18px}
+.btn.primary:hover{filter:brightness(1.06)}
+.btn.small{padding:5px 10px; font-size:12.5px; font-weight:600}
+.btn.ghost{background:transparent}
+
+/* ---------- stats ---------- */
+.stats{max-width:1280px; margin:0 auto; padding:14px 20px 0; display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(150px,1fr)); gap:10px}
+.stat{background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:10px 14px}
+.stat .v{font-family:"Syne",sans-serif; font-weight:800; font-size:22px; line-height:1.1; font-variant-numeric:tabular-nums}
+.stat .l{font-family:"Spline Sans Mono",monospace; font-size:10px; letter-spacing:.1em; text-transform:uppercase; color:var(--ink3); margin-top:2px}
+.stat.hot .v{color:var(--accent)}
+
+/* ---------- views tabs ---------- */
+.viewsrow{max-width:1280px; margin:0 auto; padding:14px 20px 0; display:flex; gap:6px; flex-wrap:wrap; align-items:center}
+.vtab{border:1px solid var(--line2); background:var(--surface); color:var(--ink2); cursor:pointer;
+  border-radius:10px; padding:7px 14px; font-size:13px; font-weight:700; font-family:"Syne",sans-serif}
+.vtab.on{background:var(--ink); color:var(--bg); border-color:var(--ink)}
+.vtab .b{display:inline-block; min-width:18px; text-align:center; font-family:"Spline Sans Mono",monospace; font-size:10.5px;
+  background:var(--accent); color:var(--accent-ink); border-radius:999px; padding:1px 5px; margin-left:6px; vertical-align:1px}
+
+/* ---------- toolbar ---------- */
+.toolbar{max-width:1280px; margin:0 auto; padding:12px 20px 4px; display:flex; gap:10px; flex-wrap:wrap; align-items:center}
+.field{display:flex; align-items:center; gap:8px; background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:7px 12px}
+.field label{font-family:"Spline Sans Mono",monospace; font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:var(--ink3); white-space:nowrap}
+.field select,.field input{border:none; background:transparent; color:var(--ink); font-family:inherit; font-size:13.5px; outline:none; min-width:0}
+.field input{width:170px}
+.chips{display:flex; gap:6px; flex-wrap:wrap}
+.chip{border:1px solid var(--line); background:var(--surface); color:var(--ink2); border-radius:999px; padding:5px 11px; font-size:12.5px; font-weight:600; cursor:pointer}
+.chip.on{background:var(--ink); color:var(--bg); border-color:var(--ink)}
+.count{font-family:"Spline Sans Mono",monospace; font-size:12px; color:var(--ink3); margin-left:auto}
+
+/* ---------- banners / help ---------- */
+.wrap{max-width:1280px; margin:0 auto; padding:0 20px 130px}
+.banner{margin:14px 0 0; border:1px solid var(--line); border-left:4px solid var(--warn);
+  background:var(--surface); border-radius:10px; padding:12px 16px; display:flex; gap:12px; align-items:flex-start}
+.banner.info{border-left-color:var(--info)}
+.banner .t{font-weight:700; font-size:13.5px}
+.banner p{margin:2px 0 0; font-size:13px; color:var(--ink2)}
+details.help{margin:14px 0 0; border:1px dashed var(--line2); border-radius:10px; background:var(--surface2)}
+details.help summary{cursor:pointer; padding:10px 16px; font-family:"Syne",sans-serif; font-weight:700; font-size:13.5px; list-style:none}
+details.help summary::before{content:"?"; display:inline-flex; width:18px;height:18px;border-radius:50%;
+  background:var(--accent); color:var(--accent-ink); font-family:"Spline Sans Mono",monospace; font-size:11px;
+  align-items:center; justify-content:center; margin-right:9px}
+.help-grid{display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:14px; padding:4px 16px 16px}
+.help-grid .step .k{font-family:"Spline Sans Mono",monospace; font-size:10.5px; letter-spacing:.12em; color:var(--accent); text-transform:uppercase}
+.help-grid .step p{margin:4px 0 0; font-size:13px; color:var(--ink2)}
+
+/* ---------- cards ---------- */
+.grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(350px,1fr)); gap:14px; margin-top:16px}
+.card{background:var(--surface); border:1px solid var(--line); border-radius:14px;
+  padding:16px 16px 14px; display:flex; flex-direction:column; gap:10px; position:relative; box-shadow:var(--shadow)}
+.card.sel{border-color:var(--accent); box-shadow:0 0 0 1px var(--accent), var(--shadow)}
+.card.st-ecarte,.card.st-ecartee{opacity:.55}
+.card-top{display:flex; align-items:flex-start; gap:10px}
+.ck{flex:none; width:20px; height:20px; border-radius:6px; border:1.5px solid var(--line2);
+  background:var(--surface); cursor:pointer; display:inline-flex; align-items:center; justify-content:center;
+  color:transparent; font-size:13px; margin-top:2px}
+.card.sel .ck{background:var(--accent); border-color:var(--accent); color:var(--accent-ink)}
+.card h3{font-family:"Syne",sans-serif; font-weight:700; font-size:16.5px; margin:0; line-height:1.25; text-wrap:balance}
+.meta{font-family:"Spline Sans Mono",monospace; font-size:10.5px; letter-spacing:.06em; text-transform:uppercase; color:var(--ink3); margin-top:2px}
+.score{flex:none; margin-left:auto; font-family:"Spline Sans Mono",monospace; font-weight:600; font-size:12px;
+  border-radius:8px; padding:3px 8px; background:var(--muted-soft); color:var(--ink2)}
+.score.s4{background:var(--ok-soft); color:var(--ok)}
+.signal{font-size:13px; color:var(--ink2); margin:0}
+.signal b{color:var(--ink)}
+.srcs{font-size:11.5px; color:var(--ink3)}
+.srcs a{color:var(--ink3); text-decoration-color:var(--line2)}
+.contact{border-top:1px solid var(--line); padding-top:9px; display:flex; align-items:center; gap:10px; flex-wrap:wrap}
+.contact .who .n{font-weight:700; font-size:13.5px}
+.contact .who .p{font-size:12px; color:var(--ink2)}
+.mailtag{font-family:"Spline Sans Mono",monospace; font-size:10.5px; padding:2px 7px; border-radius:6px; margin-left:auto}
+.mailtag.ok{background:var(--ok-soft); color:var(--ok)}
+.mailtag.gen{background:var(--info-soft); color:var(--info)}
+.mailtag.none{background:var(--warn-soft); color:var(--warn)}
+.actions{display:flex; gap:6px; flex-wrap:wrap}
+.abtn{display:inline-flex; align-items:center; gap:6px; text-decoration:none; cursor:pointer;
+  border:1px solid var(--line2); background:var(--surface2); color:var(--ink);
+  border-radius:8px; padding:5px 10px; font-size:12.5px; font-weight:600}
+.abtn:hover{border-color:var(--ink3)}
+.abtn.main{background:var(--ink); color:var(--bg); border-color:var(--ink)}
+.abtn[aria-disabled="true"]{opacity:.4; pointer-events:none}
+select.statut{border:1px solid var(--line2); border-radius:999px; padding:4px 8px; font-size:12px; font-weight:600;
+  font-family:inherit; cursor:pointer; background:var(--muted-soft); color:var(--ink2); max-width:170px}
+select.statut.st-a_contacter{background:var(--accent-soft); color:var(--accent); border-color:transparent}
+select.statut.st-nouveau{background:var(--warn-soft); color:var(--warn); border-color:transparent}
+select.statut.st-contacte{background:var(--info-soft); color:var(--info); border-color:transparent}
+select.statut.st-relance{background:var(--warn-soft); color:var(--warn); border-color:transparent}
+select.statut.st-en_discussion{background:var(--ok-soft); color:var(--ok); border-color:transparent}
+select.statut.st-a_etudier{background:var(--warn-soft); color:var(--warn); border-color:transparent}
+select.statut.st-en_preparation{background:var(--info-soft); color:var(--info); border-color:transparent}
+select.statut.st-deposee{background:var(--info-soft); color:var(--info); border-color:transparent}
+select.statut.st-gagnee{background:var(--ok-soft); color:var(--ok); border-color:transparent}
+details.msg{border:1px solid var(--line); border-radius:9px; background:var(--surface2)}
+details.msg summary{cursor:pointer; padding:7px 11px; font-size:12.5px; font-weight:600; color:var(--ink2); list-style:none}
+details.msg summary::before{content:"✉ "; color:var(--accent)}
+details.msg .body{padding:0 12px 12px}
+details.msg .obj{font-size:12.5px; font-weight:700; margin-bottom:6px}
+details.msg pre{margin:0; white-space:pre-wrap; font-family:inherit; font-size:12.5px; color:var(--ink2);
+  max-height:220px; overflow:auto; border-top:1px dashed var(--line2); padding-top:8px}
+.empty{margin-top:40px; text-align:center; color:var(--ink3); font-size:14px}
+.empty .big{font-family:"Syne",sans-serif; font-size:18px; font-weight:700; color:var(--ink2)}
+
+/* ---------- table view ---------- */
+.tablewrap{margin-top:16px; border:1px solid var(--line); border-radius:12px; background:var(--surface); overflow-x:auto; box-shadow:var(--shadow)}
+table.tv{border-collapse:collapse; width:100%; min-width:900px; font-size:13px}
+table.tv th{font-family:"Spline Sans Mono",monospace; font-size:10px; letter-spacing:.1em; text-transform:uppercase;
+  color:var(--ink3); text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); cursor:pointer; white-space:nowrap; user-select:none}
+table.tv th .arr{color:var(--accent)}
+table.tv td{padding:9px 12px; border-bottom:1px solid var(--line); vertical-align:middle}
+table.tv tr:last-child td{border-bottom:none}
+table.tv tr.sel td{background:var(--accent-soft)}
+table.tv td .ent{font-weight:700}
+table.tv td .sub{font-size:11.5px; color:var(--ink3)}
+table.tv .rowactions{display:flex; gap:5px; white-space:nowrap}
+table.tv .rowactions .abtn{padding:3px 8px; font-size:11.5px}
+
+/* ---------- pipeline view ---------- */
+.pipe{display:grid; grid-auto-flow:column; grid-auto-columns:minmax(240px,1fr); gap:12px; margin-top:16px; overflow-x:auto; padding-bottom:8px}
+.pcol{background:var(--surface2); border:1px solid var(--line); border-radius:12px; padding:10px; min-height:120px}
+.pcol h4{margin:2px 4px 10px; font-family:"Spline Sans Mono",monospace; font-size:10.5px; letter-spacing:.1em;
+  text-transform:uppercase; color:var(--ink2); display:flex; justify-content:space-between}
+.pcol h4 .n{color:var(--ink3)}
+.pcard{background:var(--surface); border:1px solid var(--line); border-radius:10px; padding:10px 11px; margin-bottom:8px; box-shadow:var(--shadow)}
+.pcard .e{font-weight:700; font-size:13px; line-height:1.3}
+.pcard .m{font-size:11px; color:var(--ink3); margin:2px 0 7px}
+.pcard .mv{display:flex; gap:4px; align-items:center}
+.pcard .mv button{border:1px solid var(--line2); background:var(--surface2); color:var(--ink2); border-radius:6px;
+  width:24px; height:22px; cursor:pointer; font-size:12px; line-height:1; display:inline-flex; align-items:center; justify-content:center}
+.pcard .mv button:hover{border-color:var(--ink3)}
+.pcard .mv .sp{flex:1}
+
+/* ---------- appels ---------- */
+.deadline{font-family:"Spline Sans Mono",monospace; font-size:11px; font-weight:600; padding:3px 8px; border-radius:8px; white-space:nowrap}
+.deadline.d-urgent{background:var(--accent-soft); color:var(--accent)}
+.deadline.d-soon{background:var(--warn-soft); color:var(--warn)}
+.deadline.d-far{background:var(--ok-soft); color:var(--ok)}
+.deadline.d-past{background:var(--muted-soft); color:var(--ink3); text-decoration:line-through}
+.typetag{font-family:"Spline Sans Mono",monospace; font-size:10px; letter-spacing:.05em; text-transform:uppercase;
+  padding:2px 7px; border-radius:6px; background:var(--info-soft); color:var(--info)}
+.typetag.t-concours{background:var(--warn-soft); color:var(--warn)}
+.typetag.t-prive{background:var(--ok-soft); color:var(--ok)}
+.budget{font-family:"Spline Sans Mono",monospace; font-size:11.5px; color:var(--ink2)}
+.veille{margin-top:22px; border-top:1px dashed var(--line2); padding-top:12px; font-size:12.5px; color:var(--ink3)}
+.veille b{color:var(--ink2)}
+.veille a{color:var(--ink3)}
+
+/* ---------- selection bar ---------- */
+.selbar{position:fixed; left:50%; transform:translateX(-50%); bottom:18px; z-index:50;
+  background:var(--ink); color:var(--bg); border-radius:14px; box-shadow:var(--shadow);
+  display:none; align-items:center; gap:10px; padding:10px 14px; flex-wrap:wrap; max-width:94vw}
+.selbar.show{display:flex}
+.selbar .n{font-family:"Syne",sans-serif; font-weight:700; font-size:14px; margin-right:4px}
+.selbar .btn{background:transparent; color:var(--bg); border-color:color-mix(in srgb, var(--bg) 35%, transparent)}
+.selbar .btn:hover{border-color:var(--bg)}
+
+/* ---------- modal ---------- */
+.overlay{position:fixed; inset:0; background:rgba(20,18,15,.55); z-index:60;
+  display:none; align-items:flex-start; justify-content:center; padding:6vh 16px; overflow:auto}
+.overlay.show{display:flex}
+.modal{background:var(--surface); color:var(--ink); border-radius:16px; box-shadow:var(--shadow);
+  width:100%; max-width:560px; padding:22px 22px 18px; border:1px solid var(--line)}
+.modal h2{font-family:"Syne",sans-serif; font-weight:800; font-size:19px; margin:0 0 2px}
+.modal .lead{font-size:13px; color:var(--ink2); margin:0 0 16px}
+.frow{margin-bottom:14px}
+.frow>label{display:block; font-family:"Spline Sans Mono",monospace; font-size:10.5px; letter-spacing:.12em; text-transform:uppercase; color:var(--ink3); margin-bottom:6px}
+.frow select,.frow input[type=text],.frow textarea{width:100%; border:1px solid var(--line2); border-radius:10px;
+  background:var(--surface2); color:var(--ink); font-family:inherit; font-size:14px; padding:9px 12px}
+.frow textarea{resize:vertical; min-height:64px}
+.famgrid{display:grid; grid-template-columns:1fr 1fr; gap:6px}
+.famgrid label.f{display:flex; gap:8px; align-items:center; border:1px solid var(--line); border-radius:9px;
+  padding:7px 10px; font-size:12.5px; font-weight:600; cursor:pointer; background:var(--surface2)}
+.famgrid label.f:has(input:checked){border-color:var(--accent); background:var(--accent-soft); color:var(--accent)}
+.famgrid input{accent-color:var(--accent)}
+.typerow{display:grid; grid-template-columns:1fr; gap:6px}
+.typerow label.f{display:flex; gap:8px; align-items:flex-start; border:1px solid var(--line); border-radius:9px;
+  padding:8px 10px; font-size:12.5px; cursor:pointer; background:var(--surface2)}
+.typerow label.f b{display:block; font-size:12.5px}
+.typerow label.f span{display:block; font-size:11.5px; color:var(--ink3); font-weight:400}
+.typerow label.f:has(input:checked){border-color:var(--accent); background:var(--accent-soft)}
+.typerow input{accent-color:var(--accent); margin-top:2px}
+.modal .foot{display:flex; gap:10px; justify-content:flex-end; margin-top:18px}
+.note{font-size:11.5px; color:var(--ink3); margin-top:10px}
+
+.req{display:flex; gap:10px; align-items:center; font-size:13px}
+.req .tag{font-family:"Spline Sans Mono",monospace; font-size:10.5px; padding:2px 7px; border-radius:6px}
+.req .tag.p{background:var(--warn-soft); color:var(--warn)}
+
+.toast{position:fixed; bottom:18px; right:18px; z-index:70; background:var(--ink); color:var(--bg);
+  border-radius:10px; padding:10px 16px; font-size:13px; font-weight:600; box-shadow:var(--shadow);
+  opacity:0; transform:translateY(8px); transition:all .25s; pointer-events:none; max-width:320px}
+.toast.show{opacity:1; transform:none}
+@media (max-width:640px){
+  .grid{grid-template-columns:1fr}
+  .field input{width:120px}
+}
+</style>
+
+<script id="paf-state" type="application/json">{"version": 3, "updated": "2026-08-27", "requests": [], "prospects": [{"id": "crg", "entreprise": "Courrèges", "ville": "Paris", "famille": "1", "score": "4/4", "scoreNum": 4, "signal": "Premier défilé du nouveau directeur artistique Drew Henry le 30 septembre 2026 (Paris Fashion Week) — nomination en mars 2026.", "sources": [{"label": "FashionNetwork", "url": "https://fr.fashionnetwork.com/news/Courreges-nomme-drew-henry-directeur-artistique,1820106.html"}, {"label": "Calendrier PFW", "url": "https://fashionista.com/2026/07/paris-fashion-week-september-2026-schedule"}], "contact": {"nom": "Marie Leblanc", "poste": "Présidente (DA : Drew Henry)"}, "email": null, "emailType": null, "site": "courreges.com", "statut": "a_contacter", "message": {"objet": "Le premier défilé de Drew Henry — un espace à la hauteur du moment", "corps": "Bonjour Marie Leblanc,\n\nLe 30 septembre, Courrèges présentera le premier défilé de Drew Henry — un moment fondateur, où l'espace dit autant que la collection. C'est précisément le genre de rendez-vous pour lequel nous travaillons.\n\nJe suis Christopher Dessus, fondateur de PAF Atelier, studio de scénographie et d'architecture basé à Romainville. Nous avons notamment conçu des dispositifs de défilé pour Jacquemus, avec la même exigence : une idée spatiale forte, des matériaux travaillés en atelier, une production maîtrisée de bout en bout.\n\nUn nouveau chapitre créatif mérite un langage scénographique qui lui appartient — pour ce défilé ou pour les formats qui suivront (showroom presse, lancements).\n\nAuriez-vous 15 à 20 minutes dans les prochaines semaines pour en parler, avec vos équipes événementielles ou directement avec Drew Henry ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "fca", "entreprise": "Fondation Cartier", "ville": "Paris", "famille": "3", "score": "4/4", "scoreNum": 4, "signal": "Exposition Ibrahim Mahama « Le Temps des récoltes » (matériaux récupérés) du 22 octobre 2026 au 28 février 2027, nouveau bâtiment Palais-Royal — sans scénographe annoncé.", "sources": [{"label": "Programmation 2026 (PDF)", "url": "https://www.fondationcartier.com/storage/uploads/5410af31-4771-4d09-b32d-81a169eaf17b/FC_CP_PROGRAMMATION_2026_FR.pdf"}, {"label": "Time Out Paris", "url": "https://www.timeout.fr/paris/actualites/exposition-ibrahim-mahama-fondation-cartier-080626"}], "contact": {"nom": "Chris Dercon", "poste": "Directeur général"}, "email": null, "emailType": null, "site": "fondationcartier.com", "statut": "a_contacter", "message": {"objet": "Ibrahim Mahama au Palais-Royal — la matière comme scénographie", "corps": "Bonjour Chris Dercon,\n\nL'exposition d'Ibrahim Mahama que vous ouvrez le 22 octobre travaille la matière récupérée — jute, bois, métal — dans un bâtiment dont les plateformes mobiles appellent, à chaque accrochage, une réponse spatiale sur mesure.\n\nC'est exactement le terrain de PAF Atelier. Notre studio de scénographie et d'architecture, basé à Romainville, a travaillé pour le Centre Pompidou et développe une pratique d'atelier fondée sur la recherche matérielle et le savoir-faire artisanal — la scénographie pensée comme un prolongement du propos de l'artiste, jamais comme un décor.\n\nPour vos expositions de 2027 ou les dispositifs à venir dans le bâtiment de Jean Nouvel, j'aimerais vous présenter notre démarche.\n\nAuriez-vous 15 à 20 minutes pour un échange, à la Fondation ou à l'atelier ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "mas", "entreprise": "Matter and Shape (WSN)", "ville": "Paris", "famille": "4", "score": "4/4", "scoreNum": 4, "signal": "4e édition annoncée du 5 au 8 mars 2027 au Jardin des Tuileries. WSN organise aussi Premiere Classe (client PAF) — introduction chaude possible.", "sources": [{"label": "matterandshape.com", "url": "https://matterandshape.com/"}, {"label": "Wallpaper*", "url": "https://www.wallpaper.com/design-interiors/design-events/matter-and-shape-2026"}], "contact": {"nom": "Dan Thawley", "poste": "Directeur artistique"}, "email": "contact@matterandshape.com", "emailType": "generique", "site": "matterandshape.com", "statut": "a_contacter", "message": {"objet": "Matter and Shape 2027 — des espaces à la mesure du salon", "corps": "Bonjour Dan Thawley,\n\nLa quatrième édition de Matter and Shape, annoncée du 5 au 8 mars 2027 aux Tuileries, confirme ce que le salon a réussi en trois ans : faire du design collectible un rendez-vous parisien à part entière.\n\nJe dirige PAF Atelier, studio de scénographie et d'architecture basé à Romainville. Nous avons conçu des espaces pour Collectible Fair — un contexte proche du vôtre : donner un cadre fort à des pièces exigeantes, sans jamais leur voler la vedette. Nous collaborons par ailleurs régulièrement avec les équipes de WSN sur Premiere Classe.\n\nScénographie générale, espaces signature, dispositifs d'accueil : il y a sûrement un terrain où notre pratique d'atelier — matériaux, fabrication, réemploi — peut servir l'édition 2027.\n\nAuriez-vous 15 à 20 minutes pour en parler à la rentrée ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "wlg", "entreprise": "We Love Green", "ville": "Paris", "famille": "6", "score": "4/4", "scoreNum": 4, "signal": "Édition 2027 annoncée (Bois de Vincennes) ; entrée d'AEG Presents et du groupe Combat à 80 % (juillet 2025) — nouveaux moyens scéniques ; l'éco-conception des scènes est l'ADN du festival.", "sources": [{"label": "Paris je t'aime", "url": "https://parisjetaime.com/eng/event/we-love-green-e122"}, {"label": "Billboard France", "url": "https://fr.billboard.com/aeg-combat-we-love-green/"}], "contact": {"nom": "Marie Sabot", "poste": "Directrice du festival, fondatrice We Love Art"}, "email": null, "emailType": null, "site": "welovegreen.fr", "statut": "a_contacter", "message": {"objet": "We Love Green 2027 — des scènes à la hauteur de la nouvelle ère", "corps": "Bonjour Marie Sabot,\n\nL'édition 2027 est annoncée, et la nouvelle page qui s'ouvre avec AEG et Combat donne au festival des moyens d'ambition inédits — sans rien devoir céder de ce qui fait We Love Green : l'éco-conception comme langage, pas comme contrainte.\n\nC'est exactement notre manière de travailler. Je dirige PAF Atelier, studio de scénographie et d'architecture basé à Romainville. Nous avons conçu des dispositifs pour Pitchfork Festival, et notre pratique repose sur la recherche matérielle, le réemploi et la fabrication en atelier — des scènes et installations pensées pour être belles ET démontables, traçables, réutilisables.\n\nScènes, signalétique, installations dans le bois de Vincennes : j'aimerais vous montrer comment nous aborderions 2027.\n\nAuriez-vous 15 à 20 minutes à la rentrée ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "lcs", "entreprise": "Le Coq Sportif", "ville": "Paris", "famille": "2", "score": "4/4", "scoreNum": 4, "signal": "Relance 2026 : Pascal Monfort nommé directeur créatif (mars 2026), retour retail au Citadium, collection « Reset », équipementier de l'Équipe de France aux JO Milano-Cortina 2026.", "sources": [{"label": "FashionNetwork", "url": "https://fr.fashionnetwork.com/news/Le-coq-sportif-signe-son-renouveau-avec-pascal-monfort-et-revient-au-citadium,1816112.html"}], "contact": {"nom": "Pascal Monfort", "poste": "Directeur créatif (DG : Alexandre Fauvet)"}, "email": null, "emailType": null, "site": "lecoqsportif.com", "statut": "a_contacter", "message": {"objet": "Donner un espace à la renaissance du Coq", "corps": "Bonjour Pascal Monfort,\n\nLa relance du Coq Sportif que vous menez — retour au Citadium, collection Reset, l'élan des JO de Milan — repose sur une conviction que nous partageons : une marque patrimoniale se réinvente par le geste et la matière, pas par le volume.\n\nJe dirige PAF Atelier, studio de scénographie et d'architecture basé à Romainville. Nous avons travaillé pour Salomon sur des dispositifs retail et événementiels, avec une approche artisanale de la fabrication qui colle bien à l'histoire industrielle française du Coq.\n\nCorners, concept boutique, activations : la traduction spatiale de ce repositionnement mérite d'être dessinée tôt.\n\nAuriez-vous 15 à 20 minutes pour en parler ? L'atelier est à Romainville, à côté de vos sujets parisiens.\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "mrg", "entreprise": "Marugal — Pointe des Arts", "ville": "Paris", "famille": "5", "score": "4/4", "scoreNum": 4, "signal": "Ouverture en novembre 2026 du resort urbain « Pointe des Arts », Île Seguin (Boulogne-Billancourt) : 230 clés, rooftop, spa 400 m², face à La Seine Musicale.", "sources": [{"label": "Sortiraparis", "url": "https://www.sortiraparis.com/hotel-restaurant/hotel/articles/338315-un-hotel-4-sur-l-ile-seguin-avec-piscine-interieure-et-vue-sur-seine-va-ouvrir-fin-2026"}, {"label": "Hospitality ON", "url": "https://hospitality-on.com/fr/developpement/marugal-renforce-sa-plateforme-de-partenariats-avec-christian-louboutin-parmi-ses"}], "contact": {"nom": "Arnaud Laporte Weywada", "poste": "Directeur France (fondateur groupe : Pablo Carrington)"}, "email": null, "emailType": null, "site": "marugal.com", "statut": "a_contacter", "message": {"objet": "Pointe des Arts — faire de l'Île Seguin une destination", "corps": "Bonjour Arnaud Laporte Weywada,\n\nL'ouverture de Pointe des Arts en novembre, face à La Seine Musicale, est un pari passionnant : 230 chambres, un rooftop, un spa — et un enjeu clair, faire de l'Île Seguin une destination à part entière.\n\nC'est là que la scénographie compte. Je dirige PAF Atelier, studio de scénographie et d'architecture basé à Romainville. Nous avons travaillé pour Soho House, sur ces espaces hybrides où se joue l'identité d'un lieu : événements, installations, programmation culturelle, dispositifs éphémères qui font revenir les gens.\n\nAu-delà de l'architecture intérieure déjà confiée, c'est toute la vie événementielle du lieu — lancement compris — qui peut s'appuyer sur un partenaire de création.\n\nAuriez-vous 15 à 20 minutes pour en parler avant l'ouverture ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "agv", "entreprise": "Alexandra Golovanoff", "ville": "Paris", "famille": "1", "score": "4/4", "scoreNum": 4, "signal": "Première entrée au calendrier officiel de la Paris Fashion Week : présentation le 29 septembre 2026.", "sources": [{"label": "Calendrier PFW", "url": "https://fashionista.com/2026/07/paris-fashion-week-september-2026-schedule"}, {"label": "Bpifrance (interview)", "url": "https://bigmedia.bpifrance.fr/nos-actualites/fashion-week-je-crois-avoir-gagne-ma-legitimite-alexandra-golovanoff"}], "contact": {"nom": "Alexandra Golovanoff", "poste": "Fondatrice et directrice artistique"}, "email": null, "emailType": null, "site": "alexandragolovanoff.com", "statut": "a_contacter", "message": {"objet": "Votre première présentation au calendrier officiel — 29 septembre", "corps": "Bonjour Alexandra Golovanoff,\n\nVotre entrée au calendrier officiel de la Fashion Week, avec une présentation le 29 septembre, marque un passage de cap pour votre maison. Ce format-là se joue beaucoup sur l'espace : comment donner à voir la maille, la matière, le geste, sans écraser la collection.\n\nC'est notre métier. Je dirige PAF Atelier, studio de scénographie et d'architecture installé à Romainville. Nous avons accompagné Carven, avec une approche qui devrait vous parler : artisanat, matériaux justes, dispositifs pensés à l'échelle d'une maison — pas des machines de production surdimensionnées.\n\nPour cette présentation ou pour la saison suivante, j'aimerais vous montrer comment nous travaillons.\n\nSeriez-vous disponible pour un échange de 15 à 20 minutes, de vive voix ou à l'atelier ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "jdp", "entreprise": "Jeu de Paume", "ville": "Paris", "famille": "3", "score": "4/4", "scoreNum": 4, "signal": "Saison 2027 dédiée au Bicentenaire de la photographie (cycle d'expositions) ; exposition Stan Douglas oct. 2026 – janv. 2027 sans scénographe annoncé.", "sources": [{"label": "Presse Agence", "url": "https://presseagence.fr/paris-jeu-de-paume-la-saison-2027-sous-le-signe-du-bicentenaire-de-la-photographie/"}, {"label": "Espace presse", "url": "https://jeudepaume.org/espace-presse/"}], "contact": {"nom": "Quentin Bajac", "poste": "Directeur"}, "email": "alicedelacharlery@jeudepaume.org", "emailType": "indirect", "site": "jeudepaume.org", "statut": "a_contacter", "message": {"objet": "Bicentenaire de la photographie — scénographier une année exceptionnelle", "corps": "Bonjour Quentin Bajac,\n\nVotre saison 2027, placée sous le signe du bicentenaire de la photographie, annonce un cycle d'expositions qui demandera des dispositifs à la hauteur de l'événement — capables de tenir l'image fixe et l'image en mouvement dans un même geste spatial.\n\nJe dirige PAF Atelier, studio de scénographie et d'architecture basé à Romainville. Nous présentons en ce moment « SIMULACRES » aux Magasins Généraux, une exposition dont nous signons le commissariat et la scénographie — l'occasion de voir notre travail en conditions réelles, jusqu'au 27 septembre.\n\nNotre pratique associe recherche, matériaux durables et fabrication en atelier, avec une attention particulière aux parcours et à la lumière.\n\nAuriez-vous 15 à 20 minutes pour évoquer vos projets 2027 ? Je serais aussi ravi de vous accueillir aux Magasins Généraux.\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "aud", "entreprise": "Auditoire — pôle Luxe", "ville": "Paris", "famille": "7", "score": "4/4", "scoreNum": 4, "signal": "Reconduction par la Tour Eiffel (SETE) pour les événements 2026 (avril 2026) ; pôle luxe en forte croissance (~35 % du CA, objectif 50 % en 2030). Enjeu : partenariat de sous-traitance récurrent.", "sources": [{"label": "CB News — Tour Eiffel", "url": "https://www.cbnews.fr/conseil/tour-eiffel-reconduit-auditoire-auditoire-shopper"}, {"label": "CB News — Auditoire Luxe", "url": "https://www.cbnews.fr/conseil/auditoire-muscle-sa-vision-luxe"}], "contact": {"nom": "Kathia Ternois", "poste": "Executive Director Auditoire Luxe"}, "email": null, "emailType": null, "site": "auditoire.com", "statut": "a_contacter", "message": {"objet": "Un studio scéno d'atelier en appui de vos dispositifs luxe", "corps": "Bonjour Kathia Ternois,\n\nEntre la reconduction Tour Eiffel et la montée en puissance de votre pôle luxe, vos équipes enchaînent des dispositifs où le niveau d'exécution attendu ne cesse de monter.\n\nC'est précisément là que nous pouvons vous être utiles — dans la durée, pas sur un one-shot. PAF Atelier est un studio de scénographie et d'architecture basé à Romainville : conception, dessin, prototypage et fabrication artisanale sous le même toit. Nous avons travaillé pour Moët & Chandon, et nous savons ce qu'exige une maison de luxe en matière de finition, de confidentialité et de tenue des délais.\n\nBeaucoup d'agences nous sollicitent au coup par coup ; nous préférons construire quelques partenariats réguliers, avec des interlocuteurs qui nous connaissent.\n\nAuriez-vous 15 à 20 minutes pour voir si le courant passe ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "mao", "entreprise": "Maison&Objet (SAFI)", "ville": "Paris", "famille": "4", "score": "3,5/4", "scoreNum": 3.5, "signal": "Vincent Lhoste nommé directeur général de la SAFI en janvier 2026 avec mandat de transformation ; édition septembre 2026 « Pulse in Motion » aux secteurs et scénographies repensés.", "sources": [{"label": "WWD", "url": "https://wwd.com/home-design/interior-design/maison-objet-appoints-vincent-lhoste-ceo-2026-1238438405/"}, {"label": "Univers Habitat", "url": "https://www.univers-habitat.eu/mobilier/2026/01/19/vincent-lhoste-prend-les-renes-de-la-safi-pour-propulser-maisonobjet-a-linternational/"}], "contact": {"nom": "Vincent Lhoste", "poste": "Directeur général SAFI"}, "email": null, "emailType": null, "site": "maison-objet.com", "statut": "a_contacter", "message": {"objet": "Repenser les espaces signature de Maison&Objet", "corps": "Bonjour Vincent Lhoste,\n\nVotre arrivée à la tête de la SAFI en janvier, puis l'édition « Pulse in Motion » de septembre et ses secteurs repensés, disent une même ambition : réinventer l'expérience du salon.\n\nC'est un sujet que nous connaissons de l'intérieur. Je dirige PAF Atelier, studio de scénographie et d'architecture basé à Romainville. Nous avons longuement travaillé pour Première Vision, sur ces espaces qui donnent le ton d'un salon — forums de tendances, installations d'entrée, scénographies éditoriales — avec une pratique fondée sur la matière et la fabrication en atelier.\n\nPour janvier 2027 et les éditions suivantes, ces espaces signature sont un levier fort de votre transformation.\n\nAuriez-vous 15 à 20 minutes pour un échange, à Paris ou à l'atelier ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "exp", "entreprise": "Experimental Group", "ville": "Paris", "famille": "5", "score": "3,5/4", "scoreNum": 3.5, "signal": "Hôtel 5* en préparation à Saint-Germain-des-Prés (hôtel particulier, 43 clés, design Studio KO) — date d'ouverture non confirmée publiquement.", "sources": [{"label": "Hospitality ON", "url": "https://hospitality-on.com/en/ouverture/experimental-groups-upcoming-european-hotel-openings"}], "contact": {"nom": "Pierre-Charles Cros", "poste": "Co-fondateur"}, "email": null, "emailType": null, "site": "experimentalgroup.com", "statut": "a_contacter", "message": {"objet": "Saint-Germain — la dimension événementielle de votre prochaine adresse", "corps": "Bonjour Pierre-Charles Cros,\n\nVotre futur cinq étoiles de Saint-Germain-des-Prés — hôtel particulier, restaurant, deux bars, spa — s'annonce comme l'adresse la plus ambitieuse du groupe à Paris.\n\nL'architecture intérieure est entre les meilleures mains ; c'est sur un autre terrain que je vous écris. Je dirige PAF Atelier, studio de scénographie et d'architecture basé à Romainville. Nous avons travaillé pour Soho House sur ce qui fait vivre un lieu après son ouverture : scénographies événementielles, installations saisonnières, dispositifs de lancement, collaborations artistiques.\n\nPour l'ouverture de Saint-Germain comme pour vos autres adresses parisiennes, un partenaire de création capable de fabriquer en atelier, à vingt minutes de vos sites, peut devenir un vrai outil.\n\nAuriez-vous 15 à 20 minutes pour un échange ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "lme", "entreprise": "La Mode en Images (Mazarine)", "ville": "Paris", "famille": "7", "score": "3/4", "scoreNum": 3, "signal": "Producteur exécutif de défilés pour les grandes maisons, cadence saisonnière élevée ; pic Fashion Week sept.-oct. 2026 imminent. Enjeu : partenariat scéno récurrent. (Réserve : studios créa au niveau du groupe Mazarine.)", "sources": [{"label": "lamodeenimages.com", "url": "https://www.lamodeenimages.com/en/la-mode-en-images"}], "contact": {"nom": "Emmanuel Heimann", "poste": "Managing Director"}, "email": "newproject@lamodeenimages.com", "emailType": "generique", "site": "lamodeenimages.com", "statut": "a_contacter", "message": {"objet": "Un partenaire scénographie récurrent pour vos saisons", "corps": "Bonjour Emmanuel Heimann,\n\nÀ quelques semaines d'une nouvelle saison de défilés, je sais ce que vos équipes de production ont devant elles : des calendriers compressés, des maisons exigeantes, et le besoin de partenaires créatifs qui livrent sans surprise.\n\nC'est dans cet esprit que je vous écris. PAF Atelier est un studio de scénographie et d'architecture basé à Romainville : nous concevons et fabriquons en atelier — décors, dispositifs, mobilier sur mesure. Nous avons notamment travaillé pour Karl Lagerfeld, et nous connaissons les contraintes propres aux formats défilé et showroom.\n\nNotre proposition n'est pas un projet ponctuel : c'est une relation de sous-traitance créative régulière, saison après saison, avec un studio qui apprend vos méthodes et celles de vos clients.\n\nAuriez-vous 15 à 20 minutes pour en discuter avant le pic d'octobre ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "fnv", "entreprise": "Fidan Novruzova", "ville": "Paris", "famille": "1", "score": "4/4", "scoreNum": 4, "signal": "Première entrée au calendrier officiel de la Paris Fashion Week : présentation le 28 septembre 2026. Jeune label parisien à démarche expérimentale (boutique à Paris).", "sources": [{"label": "Calendrier PFW", "url": "https://fashionista.com/2026/07/paris-fashion-week-september-2026-schedule"}, {"label": "AnOther Magazine", "url": "https://www.anothermag.com/fashion-beauty/17118/fidan-novruzova-autumn-winter-2026-interview-campaign"}], "contact": {"nom": "Fidan Novruzova", "poste": "Fondatrice et directrice artistique"}, "email": null, "emailType": null, "site": "fidannovruzova.com", "statut": "nouveau", "message": {"objet": "Votre entrée au calendrier officiel — un espace à la mesure du moment", "corps": "Bonjour Fidan Novruzova,\n\nVotre entrée au calendrier officiel de la Paris Fashion Week, avec une présentation le 28 septembre, marque une étape importante pour votre maison — et pose une question très concrète : quel espace pour donner à voir votre travail de la matière sans le trahir ?\n\nC'est notre métier. Je dirige PAF Atelier, studio de scénographie et d'architecture basé à Romainville. Nous avons accompagné ICICLE, une maison dont l'exigence matérielle rejoint la vôtre, sur des dispositifs pensés à l'échelle juste : artisanat, matériaux choisis, fabrication en atelier.\n\nPour cette présentation ou celles qui suivront, un partenaire capable de concevoir et fabriquer vite, à vingt minutes de Paris, peut faire la différence.\n\nAuriez-vous 15 à 20 minutes pour en parler ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "alo", "entreprise": "Alo Yoga", "ville": "Paris", "famille": "2", "score": "3,5/4", "scoreNum": 3.5, "signal": "Premier flagship français (~2 100 m²) au 92 av. des Champs-Élysées, annoncé pour 2026 — enjeu désormais côté activations, événements et pop-ups pour installer la marque en France.", "sources": [{"label": "FashionNetwork", "url": "https://fr.fashionnetwork.com/news/Zoom-sur-alo-yoga-le-label-californien-qui-va-ouvrir-en-grand-sur-les-champs-elysees-debut-2026,1772073.html"}, {"label": "WWD — CEO International", "url": "https://wwd.com/business-news/human-resources/alo-international-ceo-benedetta-petruzzo-dior-miu-miu-executive-1238443829/"}], "contact": {"nom": "Benedetta Petruzzo", "poste": "CEO International"}, "email": null, "emailType": null, "site": "aloyoga.com", "statut": "nouveau", "message": {"objet": "Installer Alo à Paris — au-delà du flagship", "corps": "Bonjour Benedetta Petruzzo,\n\nL'arrivée d'Alo sur les Champs-Élysées donne à la marque une adresse ; ce qui l'installera durablement à Paris, ce sont les moments — activations wellness, lancements, pop-ups, événements communautaires — et les espaces qui les portent.\n\nC'est précisément notre terrain. Je dirige PAF Atelier, studio de scénographie et d'architecture basé à Romainville. Nous avons travaillé pour Nike sur des dispositifs retail et événementiels, avec une pratique fondée sur les matériaux, la fabrication en atelier et une exécution rapide.\n\nPour vos premières saisons françaises, un partenaire local capable de concevoir et produire des dispositifs à la hauteur du positionnement premium d'Alo peut devenir un vrai levier.\n\nAuriez-vous 15 à 20 minutes pour un échange, ou pouvez-vous me mettre en relation avec votre équipe retail France ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "arc", "entreprise": "Arc'teryx", "ville": "Paris", "famille": "2", "score": "3/4", "scoreNum": 3, "signal": "Expansion européenne (~20 ouvertures prévues, après Samaritaine et le Marais à Paris) et nouvelle direction EMEA nommée début 2026.", "sources": [{"label": "Modaes — expansion Europe", "url": "https://www.modaes.com/global/companies/arcteryx-is-expanding-into-europe-with-plans-to-open-20-stores-in-both-urban-and-mountain-locations"}, {"label": "Outdoor Magazine — GM EMEA", "url": "https://outdoormagazine.it/en/2026/02/11/arcteryx-strengthens-its-brand-strategy-with-avery-baker-and-tobia-prevedello/"}], "contact": {"nom": "Tobia Prevedello", "poste": "General Manager EMEA"}, "email": null, "emailType": null, "site": "arcteryx.com", "statut": "nouveau", "message": {"objet": "Vos prochaines ouvertures européennes — une approche d'atelier", "corps": "Bonjour Tobia Prevedello,\n\nL'accélération d'Arc'teryx en Europe — une vingtaine d'ouvertures prévues, entre adresses urbaines et destinations montagne — pose une question que nous connaissons bien : comment donner à chaque lieu une présence forte sans dupliquer un concept standardisé ?\n\nJe dirige PAF Atelier, studio de scénographie et d'architecture basé à Romainville, près de Paris. Nous avons travaillé pour Salomon sur des dispositifs retail et événementiels, avec une pratique qui devrait vous parler : matériaux techniques et naturels, fabrication en atelier, précision d'exécution.\n\nVitrines, activations d'ouverture, événements communautaires autour de vos boutiques parisiennes et européennes : il y a un terrain où une approche artisanale peut servir la marque.\n\nAuriez-vous 15 à 20 minutes pour en parler, ou un relais côté retail France ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "dmp", "entreprise": "Design Miami. Paris", "ville": "Paris", "famille": "4", "score": "4/4", "scoreNum": 4, "signal": "Édition du 22 au 26 octobre 2026 à l'Hôtel de Maisons (51 rue de l'Université, Paris 7e) — un salon en hôtel particulier qui appelle des scénographies sur mesure, salle par salle.", "sources": [{"label": "Paris je t'aime", "url": "https://parisjetaime.com/eng/event/design-miami-e577"}], "contact": {"nom": "Jen Roberts", "poste": "CEO, Design Miami"}, "email": null, "emailType": null, "site": "designmiami.com", "statut": "nouveau", "message": {"objet": "Design Miami. Paris — des scénographies à l'échelle de l'Hôtel de Maisons", "corps": "Bonjour Jen Roberts,\n\nVotre édition parisienne d'octobre à l'Hôtel de Maisons a une singularité précieuse : un salon qui épouse un hôtel particulier, où chaque salle demande une réponse scénographique propre plutôt qu'un système de stands.\n\nC'est exactement notre pratique. Je dirige PAF Atelier, studio de scénographie et d'architecture basé à Romainville. Nous avons conçu des espaces pour Collectible Fair — un contexte très proche : mettre en scène du design collectible exigeant, dialoguer avec un bâtiment chargé, fabriquer des dispositifs réversibles et précis.\n\nPour l'édition 2026 s'il reste des besoins, ou pour préparer 2027, j'aimerais vous montrer comment nous travaillons — notre atelier de fabrication est à vingt minutes du 7e arrondissement.\n\nAuriez-vous 15 à 20 minutes pour un échange ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "res", "entreprise": "Rock en Seine", "ville": "Paris", "famille": "6", "score": "3,5/4", "scoreNum": 3.5, "signal": "Repositionnement « retour au rock » assumé de l'édition 2026 (The Cure en clôture) — l'édition 2027 se prépare dès l'automne, avec une identité à traduire dans l'espace du Domaine de Saint-Cloud.", "sources": [{"label": "Franceinfo — édition 2026", "url": "https://www.franceinfo.fr/culture/musique/rock-en-seine/des-jeunes-talents-a-suivre-le-mythique-the-cure-un-festival-inclusif-cinq-choses-a-savoir-sur-rock-en-seine-2026-qui-debute-mercredi_8150978.html"}], "contact": {"nom": "Matthieu Ducos", "poste": "Directeur général du festival"}, "email": null, "emailType": null, "site": "rockenseine.com", "statut": "nouveau", "message": {"objet": "Rock en Seine 2027 — incarner le repositionnement dans l'espace", "corps": "Bonjour Matthieu Ducos,\n\nBravo pour cette édition 2026 — le retour aux sources rock, jusqu'à The Cure en clôture, se lit dans toute la programmation. La suite logique, en préparant 2027, c'est de faire vivre cette identité aussi dans l'espace : scènes, signalétique, parcours du Domaine de Saint-Cloud.\n\nC'est notre métier. Je dirige PAF Atelier, studio de scénographie et d'architecture basé à Romainville. Nous avons conçu des dispositifs scéniques pour Eurovision France, et notre pratique — matériaux, fabrication en atelier, réemploi — est taillée pour les formats festival : forts visuellement, démontables, réutilisables d'une édition à l'autre.\n\nAuriez-vous 15 à 20 minutes en septembre, une fois le site rendu, pour parler de 2027 ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "ch6", "entreprise": "Chapitre Six — Bus Palladium", "ville": "Paris", "famille": "5", "score": "3,5/4", "scoreNum": 3.5, "signal": "Réouverture du Bus Palladium en hôtel 5* + club + restaurant (avril 2026), rooftop annoncé pour 2027 — une programmation événementielle rock à faire vivre dans le lieu.", "sources": [{"label": "Paris je t'aime", "url": "https://parisjetaime.com/eng/accommodation/bus-palladium-paris-p4731"}, {"label": "Paris Select", "url": "https://www.parisselectbook.com/en/2026/04/12/bus-palladium-pigalles-legendary-club-reborn-as-a-five-star-hotel-with-rooftop-and-rock-stage/"}], "contact": {"nom": "Nicolas Saltiel", "poste": "Fondateur de Chapitre Six"}, "email": null, "emailType": null, "site": "chapitre-six.com", "statut": "nouveau", "message": {"objet": "Le Bus Palladium — scénographier la suite", "corps": "Bonjour Nicolas Saltiel,\n\nRouvrir le Bus Palladium en hôtel, club et restaurant, c'est réussi ; le faire vivre saison après saison — soirées, résidences, installations, rooftop à venir — c'est un travail d'espace permanent.\n\nC'est là que nous pouvons être utiles. Je dirige PAF Atelier, studio de scénographie et d'architecture basé à Romainville. Nous avons travaillé pour Soho House sur ces lieux hybrides où l'événementiel fait l'identité : dispositifs éphémères, scénographies de soirées, collaborations artistiques, mobilier sur mesure fabriqué en atelier.\n\nPour le lancement du rooftop en 2027 ou la programmation du club, un partenaire de création régulier — plutôt qu'un prestataire au coup par coup — peut donner au lieu une signature.\n\nAuriez-vous 15 à 20 minutes pour en parler, sur place ou à l'atelier ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "blm", "entreprise": "Black Lemon", "ville": "Paris", "famille": "7", "score": "3/4", "scoreNum": 3, "signal": "Lancement de l'offre de conseil créatif « The Blender » (printemps 2026) : des concepts vendus sans infrastructure lourde de production — un besoin structurel de partenaires fabrication/scénographie.", "sources": [{"label": "LÉVÉNEMENT", "url": "https://levenement.org/lagence-black-lemon-lance-the-blender-une-nouvelle-offre-creative-pensee-pour-un-marche-en-mutation/"}, {"label": "The Blender", "url": "https://blender.blacklemon.net/"}], "contact": {"nom": "Marine Lefort", "poste": "Directrice générale"}, "email": "mail@blacklemon.net", "emailType": "generique", "site": "blacklemon.net", "statut": "nouveau", "message": {"objet": "The Blender × un atelier de fabrication — le chaînon production", "corps": "Bonjour Marine Lefort,\n\nThe Blender vend ce que le marché demande : des concepts créatifs rapides, sans infrastructure lourde. Reste le moment où le concept doit devenir un décor livré — et c'est exactement le chaînon que nous proposons.\n\nPAF Atelier est un studio de scénographie et d'architecture basé à Romainville : conception, dessin technique, prototypage et fabrication artisanale sous le même toit. Nous avons travaillé pour Printemps, et nous savons transformer un territoire créatif en dispositif concret — dîner de marque, activation retail, lancement — dans des délais courts.\n\nNotre proposition n'est pas un projet ponctuel : un partenariat de fabrication récurrent, où vos équipes savent exactement ce que nous livrons et en combien de temps.\n\nAuriez-vous 15 à 20 minutes pour voir si nos deux modèles s'emboîtent ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "dbl", "entreprise": "Double2 (WMH Project)", "ville": "Paris", "famille": "7", "score": "3/4", "scoreNum": 3, "signal": "Acquisition par le groupe WMH Project annoncée en février 2026 (groupe ~240 M€ de CA, objectif 350 M€ en 2027) — multiplication attendue des dispositifs brand experience premium. Contact à revalider post-acquisition.", "sources": [{"label": "CB News", "url": "https://www.cbnews.fr/conseil/wmh-project-rachete-agence-double2"}], "contact": {"nom": "Florent Depoisier", "poste": "Directeur général (à revalider post-acquisition)"}, "email": null, "emailType": null, "site": "double2.fr", "statut": "nouveau", "message": {"objet": "Un partenaire scénographie pour accompagner votre changement d'échelle", "corps": "Bonjour Florent Depoisier,\n\nL'entrée de Double2 dans le groupe WMH Project ouvre un chapitre où vos dispositifs vont gagner en nombre et en ambition — et où la capacité à produire des décors singuliers, vite et bien, devient un avantage compétitif.\n\nC'est ce que nous apportons. PAF Atelier est un studio de scénographie et d'architecture basé à Romainville : conception et fabrication artisanale sous le même toit. Nous avons travaillé pour Nike, et nous connaissons les exigences des dispositifs brand experience grand public premium — tenue des délais, sécurité, finition.\n\nNotre proposition : un partenariat créatif récurrent, où nous devenons l'atelier que vos chefs de projet appellent en premier.\n\nAuriez-vous 15 à 20 minutes pour en parler, avec vous ou la personne qui pilote la production ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "fda", "entreprise": "Festival d'Automne à Paris", "ville": "Paris", "famille": "6", "score": "3/4", "scoreNum": 3, "signal": "Édition 2026 (septembre-décembre) annoncée, multi-lieux Paris/IDF — formats transdisciplinaires, portraits d'artistes et installations hors plateau à scénographier.", "sources": [{"label": "Sceneweb — programmation 2026", "url": "https://sceneweb.fr/la-programmation-du-festival-dautomne-2026/"}, {"label": "ARTCENA — nomination", "url": "https://www.artcena.fr/fil-vie-pro/francesca-corona-nommee-directrice-artistique-du-festival-dautomne"}], "contact": {"nom": "Francesca Corona", "poste": "Directrice artistique"}, "email": null, "emailType": null, "site": "festival-automne.com", "statut": "nouveau", "message": {"objet": "Vos formats hors plateau — dispositifs et installations", "corps": "Bonjour Francesca Corona,\n\nL'édition 2026 du Festival d'Automne confirme ce qui fait sa singularité : des formats qui débordent le plateau — portraits d'artistes, installations, propositions transdisciplinaires — et qui appellent à chaque fois une réponse spatiale spécifique.\n\nC'est notre pratique. Je dirige PAF Atelier, studio de scénographie et d'architecture basé à Romainville. Nous avons signé la scénographie de « TOUT EST CHAOS » à la Gaîté Lyrique, et notre travail associe recherche, matériaux durables et fabrication en atelier — des dispositifs pensés avec les artistes, jamais plaqués sur eux.\n\nPour les projets 2027 qui se dessinent cet automne, j'aimerais vous présenter notre démarche.\n\nAuriez-vous 15 à 20 minutes pour un échange ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}, {"id": "ppd", "entreprise": "Palais de la Porte Dorée", "ville": "Paris", "famille": "3", "score": "3/4", "scoreNum": 3, "signal": "Établissement public externalisant systématiquement ses scénographies d'exposition par marchés ; prochaine saison thématique 2027 en préparation — se positionner en amont des prochains marchés.", "sources": [{"label": "Palais de la Porte Dorée — programmation", "url": "https://www.palais-portedoree.fr/programmation"}], "contact": {"nom": "Constance Rivière", "poste": "Directrice générale"}, "email": null, "emailType": null, "site": "palais-portedoree.fr", "statut": "nouveau", "message": {"objet": "Vos prochaines expositions — une scénographie d'atelier", "corps": "Bonjour Constance Rivière,\n\nLes expositions du Palais de la Porte Dorée portent des sujets de société exigeants, où la scénographie fait beaucoup : elle donne un corps sensible à des récits complexes, pour des publics très larges.\n\nC'est le travail que nous aimons. Je dirige PAF Atelier, studio de scénographie et d'architecture basé à Romainville. Nous avons travaillé pour le Centre Pompidou, et notre pratique associe recherche, matériaux durables et fabrication artisanale — avec une attention particulière aux parcours et à la médiation par l'espace.\n\nEn amont de vos prochaines saisons et des consultations à venir, j'aimerais vous présenter notre démarche et nos références, pour que le studio soit identifié par vos équipes au bon moment.\n\nAuriez-vous 15 à 20 minutes, ou un relais vers votre direction des expositions ?\n\nBien à vous,\nChristopher Dessus — PAF Atelier\ncontact@pafatelier.com"}}], "appels": [{"id": "ap-perspektive", "titre": "PERSPEKTIVE 2026 « Heatwave » — concours d'idées", "organisme": "Institut français Deutschland / Bureau des arts visuels", "ville": "International", "type": "concours", "deadline": "2026-09-01", "budget": "Dotation 5 000 / 2 500 / 1 500 €", "resume": "Concours d'idées franco-allemand : adapter un espace public à la canicule. Dossier léger (3-6 images + 500 mots) — jouable même en délai court.", "lien": "https://bav-ifa.de/fr/programmes/fonds-perspektive/architecture", "sources": [{"label": "e-flux (annonce)", "url": "https://www.e-flux.com/announcements/6787646/perspektive-open-call-architecture-ideas-competition"}], "statut": "a_etudier", "ajoute": "2026-08-26"}, {"id": "ap-avranches", "titre": "Scénographie — expo « Les parchemins du Conquérant »", "organisme": "Ville d'Avranches (Manche)", "ville": "Avranches", "type": "marche_public", "deadline": "2026-09-08", "budget": null, "resume": "Marché public : scénographie de l'exposition temporaire 2027 consacrée aux parchemins du Mont-Saint-Michel. Remise des offres le 08/09 à 12h.", "lien": "https://caps.e-marchespublics.com/annonce_marche_public_14125_1178635.html", "sources": [{"label": "e-marchespublics", "url": "https://caps.e-marchespublics.com/annonce_marche_public_14125_1178635.html"}], "statut": "a_etudier", "ajoute": "2026-08-26"}, {"id": "ap-pavilionatlas", "titre": "Pavilion Atlas 2026 — concours international de pavillon", "organisme": "Buildner × ArchDaily", "ville": "International", "type": "concours", "deadline": "2026-09-16", "budget": "1er prix 10 000 € (inscription ~140 €)", "resume": "Concours conceptuel de pavillon éphémère, publication internationale. Inscription jusqu'au 16/09, rendu le 19/10/2026.", "lien": "https://architecturecompetitions.com/pavilionatlas/", "sources": [{"label": "architecturecompetitions.com", "url": "https://architecturecompetitions.com/pavilionatlas/"}], "statut": "a_etudier", "ajoute": "2026-08-26"}, {"id": "ap-var", "titre": "Scénographie — expo « Messager des étoiles »", "organisme": "Département du Var — Draguignan", "ville": "Draguignan", "type": "marche_public", "deadline": "2026-09-21", "budget": "190 000 € HT", "resume": "Conception, réalisation et installation de la scénographie d'une exposition temporaire. Remise des offres le 21/09 à 11h.", "lien": "https://www.francemarches.com/appel-offre/3boamp2676959-2026-conception-realisation-installation", "sources": [{"label": "BOAMP via Francemarches", "url": "https://www.francemarches.com/appel-offre/3boamp2676959-2026-conception-realisation-installation"}], "statut": "a_etudier", "ajoute": "2026-08-26"}, {"id": "ap-lugdunum", "titre": "Scénographie — expo « Natura » 2027-2028, musée Lugdunum", "organisme": "Métropole de Lyon", "ville": "Lyon", "type": "marche_public", "deadline": "2026-09-24", "budget": "292 500 € HT", "resume": "Scénographie et réalisation d'une exposition temporaire de 631 m². Procédure restreinte (4 candidats maximum) — candidatures le 24/09 à 17h.", "lien": "https://www.francemarches.com/appel-offre/3boamp2668088-2026-scenographie-realisation-exposition", "sources": [{"label": "BOAMP via Francemarches", "url": "https://www.francemarches.com/appel-offre/3boamp2668088-2026-scenographie-realisation-exposition"}], "statut": "a_etudier", "ajoute": "2026-08-26"}, {"id": "ap-samivel", "titre": "Scénographie — expo « Samivel », Musée dauphinois", "organisme": "Département de l'Isère", "ville": "Grenoble", "type": "marche_public", "deadline": "2026-09-25", "budget": "MAPA \u003c 90 000 €", "resume": "Conception de la scénographie, du graphisme et des installations plastiques de l'exposition Samivel. Remise le 25/09 à 17h.", "lien": "https://www.francemarches.com/appel-offre/3boamp2677547-2026-prestation-conception-scenographie", "sources": [{"label": "BOAMP via Francemarches", "url": "https://www.francemarches.com/appel-offre/3boamp2677547-2026-prestation-conception-scenographie"}], "statut": "a_etudier", "ajoute": "2026-08-26"}, {"id": "ap-revelations", "titre": "Révélations 2027 — appel à candidatures (Grand Palais)", "organisme": "Ateliers d'Art de France", "ville": "Paris", "type": "appel_prive", "deadline": "2026-09-27", "budget": null, "resume": "Biennale internationale métiers d'art & création, 19-23 mai 2027 au Grand Palais. Candidatures ouvertes jusqu'au 27/09 — fit direct avec la pratique matériaux/artisanat de PAF.", "lien": "https://www.revelations-grandpalais.com/en/call-for-applications-for-revelations-2027-is-open-now/", "sources": [{"label": "revelations-grandpalais.com", "url": "https://www.revelations-grandpalais.com/en/call-for-applications-for-revelations-2027-is-open-now/"}], "statut": "a_etudier", "ajoute": "2026-08-26"}, {"id": "ap-epinal", "titre": "Scénographie — expo « Salm, une collection princière »", "organisme": "Département des Vosges — musée d'Épinal", "ville": "Épinal", "type": "marche_public", "deadline": "2026-09-30", "budget": "MAPA \u003c 90 000 €", "resume": "Conception, fabrication et installation de la scénographie de l'exposition. Remise des offres le 30/09 à 16h.", "lien": "https://www.francemarches.com/appel-offre/3boamp2681215-2026-conception-fabrication-installation", "sources": [{"label": "BOAMP via Francemarches", "url": "https://www.francemarches.com/appel-offre/3boamp2681215-2026-conception-fabrication-installation"}], "statut": "a_etudier", "ajoute": "2026-08-26"}, {"id": "ap-cnam", "titre": "MOE — exposition permanente « matériaux composites », Musée des Arts et Métiers", "organisme": "Cnam / Musée des Arts et Métiers", "ville": "Paris", "type": "marche_public", "deadline": "2026-09-07", "budget": null, "resume": "Maîtrise d'œuvre complète (scénographie, graphisme, éclairage) d'une nouvelle exposition permanente sur les matériaux composites, avec optimisation du bilan carbone. Remise le 07/09 à 12h — fit matériaux/technique idéal.", "lien": "https://www.francemarches.com/appel-offre/37m26016070920269275-2026-maitrise-oeuvre-exposition", "sources": [{"label": "Francemarches", "url": "https://www.francemarches.com/appel-offre/37m26016070920269275-2026-maitrise-oeuvre-exposition"}], "statut": "a_etudier", "ajoute": "2026-08-27"}, {"id": "ap-mrbab", "titre": "Scénographie du nouveau parcours semi-permanent — Musées Royaux des Beaux-Arts de Belgique", "organisme": "Musées Royaux des Beaux-Arts de Belgique", "ville": "Bruxelles", "type": "marche_public", "deadline": "2026-09-07", "budget": "Exécution mars 2027 – février 2028", "resume": "Cadre scénographique artistique pour 4 ailes du musée + élaboration d'un « Spatial Design Toolkit » (charte matériaux/finitions). Procédure européenne — référence de prestige. Remise le 07/09 à 10h.", "lien": "https://www.francemarches.com/appel-offre/13joue004577992026-2026-marche-public-fournitures", "sources": [{"label": "JOUE via Francemarches", "url": "https://www.francemarches.com/appel-offre/13joue004577992026-2026-marche-public-fournitures"}], "statut": "a_etudier", "ajoute": "2026-08-27"}, {"id": "ap-amiens", "titre": "AMO scénographie et vitrines — parcours Égypte, Musée de Picardie", "organisme": "CA Amiens Métropole", "ville": "Amiens", "type": "marche_public", "deadline": "2026-09-04", "budget": "MAPA \u003c 90 000 € HT", "resume": "Assistance à maîtrise d'ouvrage pour la scénographie et l'architecture des vitrines de la section égyptienne. Remise le 04/09 à 10h — très court.", "lien": "https://www.francemarches.com/appel-offre/37museesmissionassistancemo040920267980-2026-musees-amiens-mission", "sources": [{"label": "Francemarches", "url": "https://www.francemarches.com/appel-offre/37museesmissionassistancemo040920267980-2026-musees-amiens-mission"}], "statut": "a_etudier", "ajoute": "2026-08-27"}, {"id": "ap-cotentin", "titre": "Scénographie de la Maison du Parc — PNR des Marais du Cotentin et du Bessin", "organisme": "Parc naturel régional des Marais du Cotentin", "ville": "Carentan-les-Marais", "type": "marche_public", "deadline": "2026-09-18", "budget": "MAPA \u003c 90 000 €, 4 lots", "resume": "Scénographie intérieure et extérieure du centre d'accueil du Parc (aménagement, signalétique d'interprétation, graphisme). Remise le 18/09 à 12h.", "lien": "https://www.francemarches.com/appel-offre/29lml1168918-2026-realisation-scenographie-maison", "sources": [{"label": "Francemarches", "url": "https://www.francemarches.com/appel-offre/29lml1168918-2026-realisation-scenographie-maison"}], "statut": "a_etudier", "ajoute": "2026-08-27"}, {"id": "ap-flers", "titre": "Exposition temporaire d'archéologie (avec l'INRAP) — Musée du Château de Flers", "organisme": "Ville de Flers", "ville": "Flers", "type": "marche_public", "deadline": "2026-09-18", "budget": "MAPA \u003c 90 000 €", "resume": "Conception, fabrication et installation d'une exposition archéologique (ouverture mai 2027). Visites de site obligatoires les 4-5 septembre. Remise le 18/09 à 12h.", "lien": "https://www.francemarches.com/appel-offre/2oufr74641647-2026-conception-fabrication-installation", "sources": [{"label": "Francemarches", "url": "https://www.francemarches.com/appel-offre/2oufr74641647-2026-conception-fabrication-installation"}], "statut": "a_etudier", "ajoute": "2026-08-27"}, {"id": "ap-corse", "titre": "Diagnostic préalable à la refonte de la scénographie — Musée de la Corse", "organisme": "Collectivité de Corse", "ville": "Corte", "type": "marche_public", "deadline": "2026-09-15", "budget": null, "resume": "Diagnostic technique et environnemental du bâti avant refonte de la galerie permanente. Mission courte, mais positionnement stratégique en amont du futur marché de scénographie. Remise le 15/09 à 12h.", "lien": "https://www.francemarches.com/appel-offre/37mpipub20262091609150920267120-2026-mission-diagnostic-technique", "sources": [{"label": "Francemarches", "url": "https://www.francemarches.com/appel-offre/37mpipub20262091609150920267120-2026-mission-diagnostic-technique"}], "statut": "a_etudier", "ajoute": "2026-08-27"}, {"id": "ap-chaumont", "titre": "Concours international du Festival des Jardins 2027 « Jardins d'amour »", "organisme": "Domaine de Chaumont-sur-Loire", "ville": "Chaumont-sur-Loire", "type": "concours", "deadline": "2026-11-03", "budget": "Inscription gratuite ; parcelles ~210 m² réalisées saison 2027", "resume": "Concours international ouvert aux paysagistes, architectes, designers et artistes : concevoir un jardin-installation exposé toute la saison 2027 (35e édition). Jury le 17/11/2026.", "lien": "https://domaine-chaumont.fr/fr/concours-accueil", "sources": [{"label": "Fédération Française du Paysage", "url": "https://f-f-p.org/actualite/concours-festival-des-jardins-2027/"}], "statut": "a_etudier", "ajoute": "2026-08-27"}, {"id": "ap-chair", "titre": "The Architect's Chair #6 — Stockholm Furniture Fair Edition", "organisme": "Buildner", "ville": "International", "type": "concours", "deadline": "2026-12-03", "budget": "Dotation 8 000 € ; lauréats exposés à Stockholm (inscription 120-140 €)", "resume": "Concevoir une chaise-manifeste ; les lauréats sont exposés à la Stockholm Furniture Fair. Inscription jusqu'au 03/12/2026, rendu le 05/01/2027 — bon fit design/métiers d'art.", "lien": "https://architecturecompetitions.com/architectschairstockholm", "sources": [{"label": "architecturecompetitions.com", "url": "https://architecturecompetitions.com/architectschairstockholm"}], "statut": "a_etudier", "ajoute": "2026-08-27"}, {"id": "ap-oakmoon", "titre": "The Oak Moon Pavilion — pavillon de yoga en bois", "organisme": "Buildner × Yoga Farm Italy", "ville": "International", "type": "concours", "deadline": "2027-01-28", "budget": "Dotation 8 000 € (1er prix 3 500 €)", "resume": "Pavillon léger en bois à ciel ouvert sous un chêne historique, en Italie centrale. Inscription jusqu'au 28/01/2027, rendu le 01/03/2027 — échelle installation/scénographie.", "lien": "https://architecturecompetitions.com/oakmoonpavilion", "sources": [{"label": "architecturecompetitions.com", "url": "https://architecturecompetitions.com/oakmoonpavilion"}], "statut": "a_etudier", "ajoute": "2026-08-27"}, {"id": "ap-toilejouy", "titre": "Appel à candidatures — 2e Biennale de design textile et de surface", "organisme": "Musée de la Toile de Jouy × TRAME", "ville": "Jouy-en-Josas", "type": "appel_prive", "deadline": "2026-09-30", "budget": "Exposition du 5 février au 23 mai 2027", "resume": "Sélection de professionnels du design textile et de surface pour l'exposition biennale 2027 (5 à 8 pièces, dont une commande commerciale réelle). Fit métiers d'art + proximité IDF. Candidature : museetdj@jouy-en-josas.fr.", "lien": "https://www.museedelatoiledejouy.fr/appel-a-candidatures-pour-la-2-eme-edition-de-la-biennale-de-design-textile-et-de-surface/", "sources": [{"label": "Musée de la Toile de Jouy", "url": "https://www.museedelatoiledejouy.fr/appel-a-candidatures-pour-la-2-eme-edition-de-la-biennale-de-design-textile-et-de-surface/"}], "statut": "a_etudier", "ajoute": "2026-08-27"}]}</script>
+
+<header class="topbar">
+  <div class="topbar-in">
+    <div class="brand">
+      <h1>RADAR<span class="dot">.</span> <span style="font-weight:700">PAF&nbsp;ATELIER</span></h1>
+      <span class="sub">Prospection commerciale · scénographie &amp; architecture</span>
+    </div>
+    <span class="savechip" id="savechip"><span class="led"></span><span id="savetxt">enregistré</span></span>
+    <button class="btn primary" id="btnLaunch">⌖ Lancer une prospection</button>
+  </div>
+</header>
+
+<div class="stats" id="stats"></div>
+
+<div class="viewsrow" id="viewsrow"></div>
+
+<div class="toolbar">
+  <div class="field">
+    <label for="fVille">Ville</label>
+    <select id="fVille"></select>
+  </div>
+  <div class="field">
+    <label for="fSearch">Recherche</label>
+    <input id="fSearch" type="text" placeholder="entreprise, contact, signal…">
+  </div>
+  <div class="field" id="fStatutWrap">
+    <label for="fStatut">Statut</label>
+    <select id="fStatut"></select>
+  </div>
+  <div class="chips" id="famChips"></div>
+  <span class="count" id="count"></span>
+</div>
+
+<main class="wrap">
+  <div id="banners"></div>
+
+  <details class="help">
+    <summary>Comment utiliser cet outil</summary>
+    <div class="help-grid">
+      <div class="step"><div class="k">1 · Prospecter</div><p>Cliquez sur « Lancer une prospection », choisissez une ville, les familles de cibles et le type de recherche (entreprises à contacter et/ou appels à projets). Claude relève les demandes automatiquement et ajoute les résultats ici — en général dans l'heure.</p></div>
+      <div class="step"><div class="k">2 · Visualiser</div><p>Quatre vues : <b>Fiches</b> pour le détail, <b>Tableau</b> pour tout balayer d'un coup d'œil, <b>Pipeline</b> pour suivre l'avancement, <b>Appels à projets</b> pour les concours et marchés publics classés par date limite.</p></div>
+      <div class="step"><div class="k">3 · Contacter</div><p>Chaque fiche propose un email rédigé, prêt à envoyer : « Écrire » ouvre votre messagerie, « LinkedIn » et « Chercher » aident à trouver la bonne personne quand l'adresse manque.</p></div>
+      <div class="step"><div class="k">4 · Suivre</div><p>Changez le statut d'une fiche (contacté, en discussion, candidature déposée…) : tout est enregistré automatiquement et partagé avec votre équipe.</p></div>
+    </div>
+  </details>
+
+  <div id="viewhost"></div>
+  <div class="empty" id="empty" hidden>
+    <div class="big">Rien ne correspond à ces filtres</div>
+    <p>Élargissez les filtres ou lancez une nouvelle prospection.</p>
+  </div>
+</main>
+
+<div class="selbar" id="selbar">
+  <span class="n" id="selN"></span>
+  <button class="btn small" id="selMail">✉ Écrire</button>
+  <button class="btn small" id="selCopy">Copier les adresses</button>
+  <button class="btn small" id="selCsv">Exporter CSV</button>
+  <button class="btn small" id="selDone">Marquer contactés</button>
+  <button class="btn small" id="selDrop">Écarter</button>
+  <button class="btn small ghost" id="selClear">✕</button>
+</div>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="mTitle">
+  <div class="modal">
+    <h2 id="mTitle">Lancer une prospection</h2>
+    <p class="lead">Claude cherche pour vous, vérifie les faits et ajoute les résultats au radar.</p>
+    <div class="frow">
+      <label>Que cherche-t-on ?</label>
+      <div class="typerow">
+        <label class="f"><input type="checkbox" id="tProspects" checked><span><b>Entreprises à contacter</b><span>Marques, institutions, agences… avec la bonne personne et un email rédigé.</span></span></label>
+        <label class="f"><input type="checkbox" id="tAppels" checked><span><b>Appels à projets &amp; concours</b><span>Marchés publics, concours, appels à candidatures publics ou privés, avec dates limites.</span></span></label>
+      </div>
+    </div>
+    <div class="frow">
+      <label for="mVille">Ville</label>
+      <select id="mVille"></select>
+      <input id="mVilleCustom" type="text" placeholder="Précisez la ville…" style="margin-top:8px; display:none">
+    </div>
+    <div class="frow" id="mFamsRow">
+      <label>Familles de cibles</label>
+      <div class="famgrid" id="mFams"></div>
+    </div>
+    <div class="frow">
+      <label for="mNb">Volume souhaité</label>
+      <select id="mNb">
+        <option value="5">Environ 5 résultats</option>
+        <option value="10" selected>Environ 10 résultats</option>
+        <option value="15">Environ 15 résultats</option>
+      </select>
+    </div>
+    <div class="frow">
+      <label for="mNotes">Consignes particulières (facultatif)</label>
+      <textarea id="mNotes" placeholder="Ex. : privilégier les marchés publics de musées, éviter les hôtels…"></textarea>
+    </div>
+    <div class="foot">
+      <button class="btn" id="mCancel">Annuler</button>
+      <button class="btn primary" id="mGo">Envoyer la demande</button>
+    </div>
+    <p class="note">La demande part vers Claude, qui mène la recherche puis met la page à jour — les demandes sont relevées environ une fois par heure. Vous pouvez fermer la page et revenir plus tard.</p>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+"use strict";
+/* ---------------- state ---------------- */
+var stateEl = document.getElementById('paf-state');
+var state;
+try{ state = JSON.parse(stateEl.textContent); }catch(e){ state = {prospects:[],appels:[],requests:[],version:0}; }
+state.appels = state.appels || [];
+var readOnly=false, artNS=null, dlNS=null;
+var selected={};
+var FAM={"1":"Mode & Luxe","2":"Sport premium","3":"Culture","4":"Salons design","5":"Retail & Hôtellerie","6":"Festivals & Scène","7":"Agences de prod"};
+var STATUTS=[["nouveau","Nouveau"],["a_contacter","À contacter"],["contacte","Contacté"],["relance","Relancé"],["en_discussion","En discussion"],["ecarte","Écarté"]];
+var PIPE_COLS=["nouveau","a_contacter","contacte","relance","en_discussion"];
+var A_STATUTS=[["a_etudier","À étudier"],["en_preparation","En préparation"],["deposee","Déposée"],["gagnee","Gagnée"],["perdue","Perdue"],["ecartee","Écartée"]];
+var A_TYPES={"marche_public":"Marché public","concours":"Concours","appel_prive":"Appel privé"};
+var CITIES=["Paris","Milan","Barcelone","Londres","Bruxelles","Amsterdam","Berlin","Copenhague","Genève","New York","Los Angeles","Miami","Dubaï","Tokyo","Séoul","Shanghai"];
+var VIEWS=[["cards","Fiches"],["table","Tableau"],["pipe","Pipeline"],["appels","Appels à projets"]];
+var view="cards";
+try{ var v=localStorage.getItem('paf-view'); if(v && VIEWS.some(function(x){return x[0]===v;})) view=v; }catch(e){}
+var sortKey="score", sortDir=-1;
+
+/* ---------------- utils ---------------- */
+function esc(s){ return String(s==null?"":s).replace(/[&<>"']/g,function(c){return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c];}); }
+function $(id){ return document.getElementById(id); }
+function toast(msg){
+  var t=$('toast'); t.textContent=msg; t.classList.add('show');
+  clearTimeout(t._h); t._h=setTimeout(function(){t.classList.remove('show');},2600);
+}
+function copyText(txt, okMsg){
+  function fallback(){
+    var ta=document.createElement('textarea'); ta.value=txt; document.body.appendChild(ta);
+    ta.select(); try{document.execCommand('copy'); toast(okMsg);}catch(e){toast("Impossible de copier");}
+    ta.remove();
+  }
+  if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(txt).then(function(){toast(okMsg);},fallback);
+  } else fallback();
+}
+function liUrl(p){ return "https://www.linkedin.com/search/results/people/?keywords="+encodeURIComponent((p.contact&&p.contact.nom?p.contact.nom+" ":"")+p.entreprise); }
+function gUrl(p){ return "https://www.google.com/search?q="+encodeURIComponent((p.contact&&p.contact.nom?'"'+p.contact.nom+'" ':"")+p.entreprise+" email contact"); }
+function mailtoUrl(p){
+  return "mailto:"+encodeURIComponent(p.email||"")+"?subject="+encodeURIComponent(p.message&&p.message.objet||"")+"&body="+encodeURIComponent(p.message&&p.message.corps||"");
+}
+function statutLabel(code){ var f=STATUTS.find(function(s){return s[0]===code;}); return f?f[1]:code; }
+function daysTo(dateStr){
+  if(!dateStr) return null;
+  var d=new Date(dateStr+"T23:59:59"); if(isNaN(d)) return null;
+  return Math.ceil((d - new Date())/86400000);
+}
+function deadlineBadge(a){
+  if(!a.deadline) return '<span class="deadline d-far">date à confirmer</span>';
+  var n=daysTo(a.deadline);
+  var dd=a.deadline.split('-'); var lab=dd[2]+'/'+dd[1]+'/'+dd[0];
+  if(n===null) return '<span class="deadline d-far">'+esc(a.deadline)+'</span>';
+  if(n<0) return '<span class="deadline d-past">clos · '+lab+'</span>';
+  var cls=n<=7?'d-urgent':(n<=21?'d-soon':'d-far');
+  return '<span class="deadline '+cls+'">'+lab+' · J-'+n+'</span>';
+}
+function setSave(mode,txt){
+  var c=$('savechip'); c.className='savechip'+(mode?' '+mode:'');
+  $('savetxt').textContent=txt;
+}
+
+/* ---------------- persistence ----------------
+   Les données métier vivent dans data/state.json, écrit par la forme "files"
+   de publish() : la vue émettrice n'est PAS rechargée, donc vues, filtres et
+   sélection survivent à chaque enregistrement. Le bloc <script id="paf-state">
+   du HTML ne sert plus que de graine d'amorçage (voir loadStateFile / boot). */
+var STATE_PATH='data/state.json';
+var stateReady=false;   // data/state.json résolu (présent, absent ou en erreur)
+var canWrite=false;     // écriture autorisée (jamais dans le doute)
+var noSaveShown=false;
+var saveTimer=null, pending=false;
+
+function loadStateFile(){
+  var url;
+  try{ url=new URL(STATE_PATH, document.baseURI).href; }
+  catch(e){ return Promise.resolve({mode:'absent'}); }
+  return fetch(url,{cache:'no-store'}).then(function(r){
+    if(r.status===404) return {mode:'absent'};
+    if(!r.ok) return {mode:'error'};
+    return r.text().then(function(txt){
+      var s;
+      try{ s=JSON.parse(txt); }
+      catch(e){
+        // l'hôte renvoie la page HTML pour un chemin inconnu : fichier absent
+        return /^\s*</.test(txt) ? {mode:'absent'} : {mode:'error'};
+      }
+      if(!s || typeof s!=='object' || !Array.isArray(s.prospects)) return {mode:'error'};
+      return {mode:'file', state:s};
+    });
+  }, function(){ return {mode:'error'}; });
+}
+
+function scheduleSave(){
+  if(readOnly) return;
+  pending=true;
+  setSave('busy','enregistrement…');
+  clearTimeout(saveTimer);
+  saveTimer=setTimeout(doSave,1800);
+}
+function doSave(){
+  if(readOnly || !pending) return;
+  // rien n'est perdu : on repousse tant que l'état de référence n'est pas résolu
+  if(!stateReady || !artNS){ clearTimeout(saveTimer); saveTimer=setTimeout(doSave,400); return; }
+  if(!canWrite){ setSave('ro','non enregistré'); return; }
+  state.updated = new Date().toISOString().slice(0,10);
+  var files={}; files[STATE_PATH]=JSON.stringify(state);
+  pending=false;
+  artNS.publish(files).then(function(){
+    if(!pending) setSave('','enregistré');
+  }).catch(function(err){
+    var code=err&&err.code;
+    pending=true;
+    if(code==='conflict'){ return; }   // la plateforme recharge la vue sur la version gagnante
+    if(code==='not_writer'||code==='not_granted'||code==='not_declared'){ enterReadOnly(); return; }
+    if(code==='capability_disabled'){ enterNoSave(); return; }
+    setSave('ro','non enregistré');
+    toast("Enregistrement impossible pour le moment — vos modifications restent affichées.");
+  });
+}
+function enterNoSave(){
+  canWrite=false;
+  setSave('ro','non enregistré');
+  if(noSaveShown) return;
+  noSaveShown=true;
+  addBanner('','Enregistrement indisponible ici',
+    "Cette vue ne peut pas écrire le fichier de données. Vos modifications restent affichées mais ne seront pas conservées — ouvrez l'artifact depuis votre compte pour enregistrer.");
+}
+function enterReadOnly(){
+  readOnly=true;
+  setSave('ro','lecture seule');
+  $('btnLaunch').disabled=true;
+  addBanner('info','Mode lecture seule','Vous pouvez consulter les fiches et utiliser les liens de contact, mais les modifications (statuts, nouvelles prospections) ne seront pas enregistrées depuis ce compte.');
+}
+
+/* ---------------- banners ---------------- */
+function addBanner(kind,title,text){
+  var b=$('banners');
+  var d=document.createElement('div');
+  d.className='banner'+(kind==='info'?' info':'');
+  d.innerHTML='<div><div class="t">'+esc(title)+'</div><p>'+esc(text)+'</p></div>';
+  b.appendChild(d);
+  return d;
+}
+function renderRequests(){
+  (state.requests||[]).slice().reverse().forEach(function(rq){
+    if(rq.statut==='en_attente'){
+      var types=(rq.types&&rq.types.length?rq.types:['prospects']).map(function(t){return t==='appels'?'appels à projets':'entreprises';}).join(' + ');
+      var d=addBanner('','Prospection en cours — '+rq.ville,
+        'Demande du '+rq.date+' ('+types+') · '+(rq.familles||[]).map(function(f){return FAM[f]||f;}).join(', ')+
+        (rq.consignes?' · « '+rq.consignes+' »':'')+
+        '. Claude cherche : les résultats apparaîtront ici automatiquement.');
+      var row=document.createElement('div'); row.className='req'; row.style.marginTop='6px';
+      row.innerHTML='<span class="tag p">EN COURS</span>';
+      var btn=document.createElement('button'); btn.className='btn small ghost'; btn.textContent='Annuler la demande';
+      btn.onclick=function(){ rq.statut='annulee'; d.remove(); scheduleSave(); };
+      if(!readOnly) row.appendChild(btn);
+      d.firstChild.appendChild(row);
+    } else if(rq.statut==='traitee' && rq.resume && !rq.vu){
+      var d2=addBanner('info','Prospection terminée — '+rq.ville, rq.resume);
+      var ok=document.createElement('button'); ok.className='btn small'; ok.textContent='OK, masquer';
+      ok.style.marginTop='6px';
+      ok.onclick=function(){ rq.vu=true; d2.remove(); scheduleSave(); };
+      d2.firstChild.appendChild(ok);
+    }
+  });
+}
+
+/* ---------------- stats ---------------- */
+function renderStats(){
+  var ps=state.prospects||[], as=state.appels||[];
+  var aOpen=as.filter(function(a){ var n=daysTo(a.deadline); return a.statut!=='ecartee' && (n===null||n>=0); });
+  var next=aOpen.filter(function(a){return a.deadline;}).sort(function(x,y){return x.deadline<y.deadline?-1:1;})[0];
+  var nd=next?daysTo(next.deadline):null;
+  var html='';
+  html+='<div class="stat"><div class="v">'+ps.length+'</div><div class="l">Prospects</div></div>';
+  html+='<div class="stat hot"><div class="v">'+ps.filter(function(p){return p.statut==='a_contacter'||p.statut==='nouveau';}).length+'</div><div class="l">À contacter</div></div>';
+  html+='<div class="stat"><div class="v">'+ps.filter(function(p){return p.statut==='en_discussion';}).length+'</div><div class="l">En discussion</div></div>';
+  html+='<div class="stat"><div class="v">'+aOpen.length+'</div><div class="l">Appels ouverts</div></div>';
+  html+='<div class="stat'+(nd!==null&&nd<=7?' hot':'')+'"><div class="v">'+(nd===null?'—':'J-'+nd)+'</div><div class="l">'+(next?('Échéance · '+esc(next.organisme||next.titre).slice(0,22)):'Prochaine échéance')+'</div></div>';
+  $('stats').innerHTML=html;
+}
+
+/* ---------------- views row ---------------- */
+function renderViewsRow(){
+  var host=$('viewsrow'); host.innerHTML='';
+  VIEWS.forEach(function(v){
+    var b=document.createElement('button');
+    b.className='vtab'+(view===v[0]?' on':'');
+    b.innerHTML=esc(v[1])+(v[0]==='appels'?'<span class="b">'+(state.appels||[]).filter(function(a){var n=daysTo(a.deadline);return a.statut!=='ecartee'&&(n===null||n>=0);}).length+'</span>':'');
+    b.onclick=function(){ view=v[0]; try{localStorage.setItem('paf-view',view);}catch(e){} render(); };
+    host.appendChild(b);
+  });
+}
+
+/* ---------------- filters ---------------- */
+var fFam={};
+function villes(){
+  var set={};
+  (state.prospects||[]).forEach(function(p){ set[p.ville||'—']=1; });
+  (state.appels||[]).forEach(function(a){ set[a.ville||'—']=1; });
+  return Object.keys(set).sort();
+}
+function buildFilters(){
+  var v=$('fVille'); var cur=v.value;
+  v.innerHTML='<option value="">Toutes les villes</option>'+villes().map(function(c){return '<option'+(c===cur?' selected':'')+'>'+esc(c)+'</option>';}).join('');
+  var st=$('fStatut'); var curst=st.value;
+  var opts = view==='appels' ? A_STATUTS : STATUTS;
+  st.innerHTML='<option value="">Tous</option>'+opts.map(function(s){return '<option value="'+s[0]+'"'+(curst===s[0]?' selected':'')+'>'+s[1]+'</option>';}).join('');
+  var fc=$('famChips'); fc.innerHTML='';
+  if(view!=='appels'){
+    Object.keys(FAM).forEach(function(k){
+      var has=(state.prospects||[]).some(function(p){return String(p.famille)===k;});
+      if(!has) return;
+      var b=document.createElement('button');
+      b.className='chip'+(fFam[k]?' on':''); b.textContent=FAM[k];
+      b.onclick=function(){ fFam[k]=!fFam[k]; render(); };
+      fc.appendChild(b);
+    });
+  }
+}
+function passFilters(p){
+  var v=$('fVille').value; if(v && (p.ville||'—')!==v) return false;
+  var st=$('fStatut').value; if(st && p.statut!==st) return false;
+  var anyFam=Object.keys(fFam).some(function(k){return fFam[k];});
+  if(anyFam && !fFam[String(p.famille)]) return false;
+  var q=$('fSearch').value.trim().toLowerCase();
+  if(q){
+    var hay=(p.entreprise+' '+(p.contact?p.contact.nom+' '+p.contact.poste:'')+' '+(p.signal||'')+' '+(p.ville||'')).toLowerCase();
+    if(hay.indexOf(q)<0) return false;
+  }
+  return true;
+}
+function passFiltersAppel(a){
+  var v=$('fVille').value; if(v && (a.ville||'—')!==v) return false;
+  var st=$('fStatut').value; if(st && a.statut!==st) return false;
+  var q=$('fSearch').value.trim().toLowerCase();
+  if(q){
+    var hay=((a.titre||'')+' '+(a.organisme||'')+' '+(a.resume||'')+' '+(a.ville||'')).toLowerCase();
+    if(hay.indexOf(q)<0) return false;
+  }
+  return true;
+}
+function filteredProspects(){
+  return (state.prospects||[]).filter(passFilters);
+}
+
+/* ---------------- statut select helper ---------------- */
+function statutSelect(p, list){
+  var s=document.createElement('select');
+  s.className='statut st-'+p.statut; s.setAttribute('aria-label','Statut');
+  s.innerHTML=list.map(function(x){return '<option value="'+x[0]+'"'+(p.statut===x[0]?' selected':'')+'>'+x[1]+'</option>';}).join('');
+  s.onchange=function(){ p.statut=s.value; scheduleSave(); render(); };
+  return s;
+}
+
+/* ---------------- view: cards ---------------- */
+function cardEl(p){
+  var isSel=!!selected[p.id];
+  var d=document.createElement('article');
+  d.className='card'+(isSel?' sel':'')+(p.statut==='ecarte'?' st-ecarte':'');
+  var mailTag = p.email
+    ? (p.emailType==='generique'||p.emailType==='indirect'
+        ? '<span class="mailtag gen">email générique</span>'
+        : '<span class="mailtag ok">email direct</span>')
+    : '<span class="mailtag none">email à trouver</span>';
+  var srcs=(p.sources||[]).map(function(s){
+    return '<a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+esc(s.label)+'</a>';
+  }).join(' · ');
+  d.innerHTML=
+    '<div class="card-top">'+
+      '<button class="ck" aria-label="Sélectionner" data-a="sel">✓</button>'+
+      '<div style="min-width:0">'+
+        '<h3>'+esc(p.entreprise)+'</h3>'+
+        '<div class="meta">'+esc(p.ville||'—')+' · '+esc(FAM[String(p.famille)]||p.famille)+'</div>'+
+      '</div>'+
+      '<span class="score'+(p.scoreNum>=4?' s4':'')+'">ICP '+esc(p.score)+'</span>'+
+    '</div>'+
+    '<p class="signal"><b>Signal :</b> '+esc(p.signal)+'</p>'+
+    (srcs?'<div class="srcs">Sources : '+srcs+'</div>':'')+
+    '<div class="contact">'+
+      '<div class="who"><div class="n">'+esc(p.contact&&p.contact.nom||'Contact à identifier')+'</div>'+
+      '<div class="p">'+esc(p.contact&&p.contact.poste||'')+'</div></div>'+ mailTag +
+    '</div>'+
+    (p.message?'<details class="msg"><summary>Voir le message proposé</summary><div class="body">'+
+      '<div class="obj">Objet : '+esc(p.message.objet)+'</div>'+
+      '<pre>'+esc(p.message.corps)+'</pre>'+
+      '<button class="abtn" data-a="copymsg" style="margin-top:8px">Copier le message</button>'+
+    '</div></details>':'')+
+    '<div class="actions" data-slot="actions">'+
+      (p.email
+        ? '<a class="abtn main" href="'+esc(mailtoUrl(p))+'">✉ Écrire</a>'
+        : '<span class="abtn main" aria-disabled="true" title="Adresse manquante — utilisez LinkedIn ou la recherche">✉ Écrire</span>')+
+      '<a class="abtn" href="'+esc(liUrl(p))+'" target="_blank" rel="noopener">in LinkedIn</a>'+
+      '<a class="abtn" href="'+esc(gUrl(p))+'" target="_blank" rel="noopener">⌕ Chercher</a>'+
+      (p.site?'<a class="abtn" href="https://'+esc(p.site)+'" target="_blank" rel="noopener">Site</a>':'')+
+    '</div>';
+  d.querySelector('[data-a=sel]').onclick=function(){
+    if(selected[p.id]) delete selected[p.id]; else selected[p.id]=true;
+    render();
+  };
+  d.querySelector('[data-slot=actions]').appendChild(statutSelect(p,STATUTS));
+  var cm=d.querySelector('[data-a=copymsg]');
+  if(cm) cm.onclick=function(){ copyText('Objet : '+p.message.objet+'\n\n'+p.message.corps,'Message copié'); };
+  return d;
+}
+function renderCards(host,list){
+  var g=document.createElement('div'); g.className='grid';
+  list.forEach(function(p){ g.appendChild(cardEl(p)); });
+  host.appendChild(g);
+  return list.length;
+}
+
+/* ---------------- view: table ---------------- */
+function sortList(list){
+  var l=list.slice();
+  l.sort(function(a,b){
+    var va,vb;
+    if(sortKey==='score'){ va=a.scoreNum||0; vb=b.scoreNum||0; }
+    else if(sortKey==='statut'){ va=PIPE_COLS.indexOf(a.statut); vb=PIPE_COLS.indexOf(b.statut); }
+    else { va=(a[sortKey]||'').toString().toLowerCase(); vb=(b[sortKey]||'').toString().toLowerCase(); }
+    if(va<vb) return -1*sortDir; if(va>vb) return 1*sortDir;
+    return a.entreprise.localeCompare(b.entreprise);
+  });
+  return l;
+}
+function renderTable(host,list){
+  var wrapd=document.createElement('div'); wrapd.className='tablewrap';
+  var cols=[["entreprise","Entreprise"],["ville","Ville"],["famille","Famille"],["score","Score"],["contact","Contact"],["statut","Statut"],["","Actions"]];
+  var thead='<tr>'+cols.map(function(c){
+    if(!c[0]) return '<th>'+c[1]+'</th>';
+    var arr = sortKey===c[0] ? ' <span class="arr">'+(sortDir>0?'↑':'↓')+'</span>':'';
+    return '<th data-k="'+c[0]+'">'+c[1]+arr+'</th>';
+  }).join('')+'</tr>';
+  var t=document.createElement('table'); t.className='tv';
+  t.innerHTML='<thead>'+thead+'</thead><tbody></tbody>';
+  var tb=t.querySelector('tbody');
+  sortList(list).forEach(function(p){
+    var tr=document.createElement('tr'); if(selected[p.id]) tr.className='sel';
+    tr.innerHTML=
+      '<td><button class="ck'+'" aria-label="Sélectionner" style="'+(selected[p.id]?'background:var(--accent);border-color:var(--accent);color:var(--accent-ink);':'')+'" data-a="sel">✓</button></td>'+
+      '<td><div class="ent">'+esc(p.entreprise)+'</div><div class="sub">'+esc(p.signal||'').slice(0,80)+'…</div></td>'+
+      '<td>'+esc(p.ville||'—')+'</td>'+
+      '<td>'+esc(FAM[String(p.famille)]||'')+'</td>'+
+      '<td><span class="score'+(p.scoreNum>=4?' s4':'')+'">'+esc(p.score)+'</span></td>'+
+      '<td><div class="ent" style="font-weight:600">'+esc(p.contact&&p.contact.nom||'—')+'</div><div class="sub">'+esc(p.contact&&p.contact.poste||'')+'</div></td>'+
+      '<td data-slot="st"></td>'+
+      '<td><div class="rowactions">'+
+        (p.email?'<a class="abtn main" href="'+esc(mailtoUrl(p))+'">✉</a>':'<span class="abtn main" aria-disabled="true">✉</span>')+
+        '<a class="abtn" href="'+esc(liUrl(p))+'" target="_blank" rel="noopener">in</a>'+
+        '<a class="abtn" href="'+esc(gUrl(p))+'" target="_blank" rel="noopener">⌕</a>'+
+      '</div></td>';
+    // insert selection cell before entreprise: restructure — first td is checkbox
+    tr.querySelector('[data-a=sel]').onclick=function(){
+      if(selected[p.id]) delete selected[p.id]; else selected[p.id]=true;
+      render();
+    };
+    tr.querySelector('[data-slot=st]').appendChild(statutSelect(p,STATUTS));
+    tb.appendChild(tr);
+  });
+  // adjust header: add empty th for checkbox column
+  t.querySelector('thead tr').insertAdjacentHTML('afterbegin','<th style="cursor:default"></th>');
+  t.querySelectorAll('th[data-k]').forEach(function(th){
+    th.onclick=function(){
+      var k=th.getAttribute('data-k');
+      if(sortKey===k) sortDir=-sortDir; else { sortKey=k; sortDir=(k==='score')?-1:1; }
+      render();
+    };
+  });
+  wrapd.appendChild(t);
+  host.appendChild(wrapd);
+  return list.length;
+}
+
+/* ---------------- view: pipeline ---------------- */
+function renderPipe(host,list){
+  var wrap=document.createElement('div'); wrap.className='pipe';
+  var byCol={};
+  PIPE_COLS.forEach(function(c){ byCol[c]=[]; });
+  var ecartes=0;
+  list.forEach(function(p){
+    if(p.statut==='ecarte'){ ecartes++; return; }
+    (byCol[p.statut]||byCol['nouveau']).push(p);
+  });
+  PIPE_COLS.forEach(function(cs,ci){
+    var col=document.createElement('div'); col.className='pcol';
+    col.innerHTML='<h4>'+statutLabel(cs)+'<span class="n">'+byCol[cs].length+'</span></h4>';
+    byCol[cs].forEach(function(p){
+      var c=document.createElement('div'); c.className='pcard';
+      c.innerHTML='<div class="e">'+esc(p.entreprise)+'</div>'+
+        '<div class="m">'+esc(p.ville||'—')+' · '+esc(FAM[String(p.famille)]||'')+' · ICP '+esc(p.score)+'</div>'+
+        '<div class="mv">'+
+          '<button data-a="prev" title="Statut précédent"'+(ci===0?' disabled':'')+'>‹</button>'+
+          '<button data-a="next" title="Statut suivant"'+(ci===PIPE_COLS.length-1?' disabled':'')+'>›</button>'+
+          '<span class="sp"></span>'+
+          (p.email?'<a class="abtn" style="padding:2px 8px" href="'+esc(mailtoUrl(p))+'">✉</a>':'')+
+          '<a class="abtn" style="padding:2px 8px" href="'+esc(liUrl(p))+'" target="_blank" rel="noopener">in</a>'+
+        '</div>';
+      var bp=c.querySelector('[data-a=prev]'), bn=c.querySelector('[data-a=next]');
+      if(bp) bp.onclick=function(){ if(ci>0){ p.statut=PIPE_COLS[ci-1]; scheduleSave(); render(); } };
+      if(bn) bn.onclick=function(){ if(ci<PIPE_COLS.length-1){ p.statut=PIPE_COLS[ci+1]; scheduleSave(); render(); } };
+      col.appendChild(c);
+    });
+    wrap.appendChild(col);
+  });
+  host.appendChild(wrap);
+  if(ecartes>0){
+    var n=document.createElement('div'); n.className='veille';
+    n.innerHTML='<b>'+ecartes+'</b> prospect(s) écarté(s) — visibles dans les vues Fiches et Tableau via le filtre Statut.';
+    host.appendChild(n);
+  }
+  return list.length;
+}
+
+/* ---------------- view: appels ---------------- */
+function renderAppels(host){
+  var list=(state.appels||[]).filter(passFiltersAppel);
+  list.sort(function(a,b){
+    var da=a.deadline||'9999', db=b.deadline||'9999';
+    var na=daysTo(a.deadline), nb=daysTo(b.deadline);
+    var pa=(na!==null&&na<0)?1:0, pb=(nb!==null&&nb<0)?1:0;
+    if(pa!==pb) return pa-pb;
+    return da<db?-1:(da>db?1:0);
+  });
+  var g=document.createElement('div'); g.className='grid';
+  list.forEach(function(a){
+    var d=document.createElement('article');
+    d.className='card'+(a.statut==='ecartee'?' st-ecartee':'');
+    d.innerHTML=
+      '<div class="card-top">'+
+        '<div style="min-width:0">'+
+          '<h3>'+esc(a.titre)+'</h3>'+
+          '<div class="meta">'+esc(a.organisme||'')+' · '+esc(a.ville||'—')+'</div>'+
+        '</div>'+
+        deadlineBadge(a)+
+      '</div>'+
+      '<div style="display:flex; gap:8px; align-items:center; flex-wrap:wrap">'+
+        '<span class="typetag'+(a.type==='concours'?' t-concours':(a.type==='appel_prive'?' t-prive':''))+'">'+esc(A_TYPES[a.type]||a.type)+'</span>'+
+        (a.budget?'<span class="budget">'+esc(a.budget)+'</span>':'')+
+      '</div>'+
+      '<p class="signal">'+esc(a.resume||'')+'</p>'+
+      ((a.sources&&a.sources.length)?'<div class="srcs">Sources : '+a.sources.map(function(s){return '<a href="'+esc(s.url)+'" target="_blank" rel="noopener">'+esc(s.label)+'</a>';}).join(' · ')+'</div>':'')+
+      '<div class="actions" data-slot="actions">'+
+        (a.lien?'<a class="abtn main" href="'+esc(a.lien)+'" target="_blank" rel="noopener">Voir l\'appel ↗</a>':'')+
+      '</div>';
+    d.querySelector('[data-slot=actions]').appendChild(statutSelect(a,A_STATUTS));
+    g.appendChild(d);
+  });
+  host.appendChild(g);
+  var veille=document.createElement('div'); veille.className='veille';
+  veille.innerHTML='<b>Veille continue :</b> '+
+    '<a href="https://www.francemarches.com/appels-offre/scenographie-exposition" target="_blank" rel="noopener">Francemarches — scénographie</a> · '+
+    '<a href="https://www.e-marchespublics.com/appel-offre/scenographie" target="_blank" rel="noopener">e-marchespublics</a> · '+
+    '<a href="https://www.artcena.fr/annonces/appels-a-projets" target="_blank" rel="noopener">ARTCENA — appels à projets</a>'+
+    '<br>À suivre cet automne : <a href="https://amsterdamlightfestival.com/en/open-call" target="_blank" rel="noopener">Amsterdam Light Festival (éd. 16)</a> · '+
+    '<a href="https://festivaldesarchitecturesvives.com/" target="_blank" rel="noopener">Festival des Architectures Vives 2027</a> · '+
+    '<a href="https://villanoailles.com/concours" target="_blank" rel="noopener">Design Parade 2027</a>';
+  host.appendChild(veille);
+  return list.length;
+}
+
+/* ---------------- render ---------------- */
+function render(){
+  renderStats();
+  renderViewsRow();
+  buildFilters();
+  var host=$('viewhost'); host.innerHTML='';
+  var n=0;
+  if(view==='appels'){ n=renderAppels(host); }
+  else {
+    var list=filteredProspects();
+    if(view==='cards'){ list.sort(function(a,b){return (b.scoreNum||0)-(a.scoreNum||0)||a.entreprise.localeCompare(b.entreprise);}); n=renderCards(host,list); }
+    else if(view==='table'){ n=renderTable(host,list); }
+    else { n=renderPipe(host,list); }
+  }
+  $('empty').hidden = n>0;
+  var tot = view==='appels' ? (state.appels||[]).length : (state.prospects||[]).length;
+  $('count').textContent = n+' / '+tot+(view==='appels'?' appels':' prospects')+' · maj '+(state.updated||'');
+  var ids=Object.keys(selected).filter(function(id){return (state.prospects||[]).some(function(p){return p.id===id;});});
+  $('selbar').classList.toggle('show', ids.length>0 && view!=='appels');
+  $('selN').textContent = ids.length+' sélectionné'+(ids.length>1?'s':'');
+}
+function selectedProspects(){
+  return (state.prospects||[]).filter(function(p){return selected[p.id];});
+}
+
+/* ---------------- selection actions ---------------- */
+$('selClear').onclick=function(){ selected={}; render(); };
+$('selCopy').onclick=function(){
+  var mails=selectedProspects().map(function(p){return p.email;}).filter(Boolean);
+  if(!mails.length){ toast("Aucune adresse email connue dans la sélection"); return; }
+  copyText(mails.join(', '), mails.length+' adresse(s) copiée(s)');
+};
+$('selMail').onclick=function(){
+  var withMail=selectedProspects().filter(function(p){return p.email;});
+  if(!withMail.length){ toast("Aucune adresse email connue — utilisez LinkedIn sur chaque fiche"); return; }
+  var first=withMail[0];
+  window.location.href=mailtoUrl(first);
+  if(withMail.length>1) toast("Messagerie ouverte pour "+first.entreprise+" — répétez pour les autres fiches");
+};
+$('selDone').onclick=function(){
+  selectedProspects().forEach(function(p){ p.statut='contacte'; });
+  selected={}; scheduleSave(); render(); toast("Marqués « contacté »");
+};
+$('selDrop').onclick=function(){
+  selectedProspects().forEach(function(p){ p.statut='ecarte'; });
+  selected={}; scheduleSave(); render(); toast("Écartés");
+};
+$('selCsv').onclick=function(){
+  var rows=[["Entreprise","Ville","Famille","Score ICP","Statut","Contact","Poste","Email","Signal","Sources"]];
+  var pool=selectedProspects(); if(!pool.length) pool=filteredProspects();
+  pool.forEach(function(p){
+    rows.push([p.entreprise,p.ville||'',FAM[String(p.famille)]||'',p.score,statutLabel(p.statut),
+      p.contact&&p.contact.nom||'',p.contact&&p.contact.poste||'',p.email||'',
+      p.signal||'',(p.sources||[]).map(function(s){return s.url;}).join(' ')]);
+  });
+  var csv='﻿'+rows.map(function(r){return r.map(function(c){return '"'+String(c).replace(/"/g,'""')+'"';}).join(';');}).join('\n');
+  if(!dlNS){ copyText(csv,"Export copié dans le presse-papiers (téléchargement indisponible ici)"); return; }
+  dlNS.save({filename:'prospects_paf.csv',data:csv}).then(function(){ toast("Fichier enregistré"); })
+  .catch(function(err){
+    if(err&&err.code==='extension_not_enabled'){
+      dlNS.save({filename:'prospects_paf.txt',data:csv}).then(function(){toast("Fichier enregistré (.txt)");})
+        .catch(function(){ copyText(csv,"Export copié dans le presse-papiers"); });
+    } else if(err&&err.code==='declined'){ /* rien */ }
+    else copyText(csv,"Export copié dans le presse-papiers");
+  });
+};
+
+/* ---------------- modal ---------------- */
+function openModal(){
+  var mv=$('mVille');
+  mv.innerHTML=CITIES.map(function(c){return '<option'+(c==='Paris'?' selected':'')+'>'+c+'</option>';}).join('')+
+    '<option value="__autre__">Autre ville…</option>';
+  mv.onchange=function(){ $('mVilleCustom').style.display = mv.value==='__autre__'?'block':'none'; };
+  var mf=$('mFams'); mf.innerHTML='';
+  Object.keys(FAM).forEach(function(k){
+    var l=document.createElement('label'); l.className='f';
+    l.innerHTML='<input type="checkbox" value="'+k+'" checked> '+esc(FAM[k]);
+    mf.appendChild(l);
+  });
+  function syncFams(){ $('mFamsRow').style.opacity = $('tProspects').checked ? 1 : .45; }
+  $('tProspects').onchange=syncFams; syncFams();
+  $('overlay').classList.add('show');
+}
+$('btnLaunch').onclick=openModal;
+$('mCancel').onclick=function(){ $('overlay').classList.remove('show'); };
+$('overlay').addEventListener('click',function(e){ if(e.target===this) this.classList.remove('show'); });
+$('mGo').onclick=function(){
+  var types=[];
+  if($('tProspects').checked) types.push('prospects');
+  if($('tAppels').checked) types.push('appels');
+  if(!types.length){ toast("Choisissez au moins un type de recherche"); return; }
+  var ville=$('mVille').value==='__autre__' ? $('mVilleCustom').value.trim() : $('mVille').value;
+  if(!ville){ toast("Indiquez une ville"); return; }
+  var fams=Array.prototype.slice.call(document.querySelectorAll('#mFams input:checked')).map(function(i){return i.value;});
+  if(types.indexOf('prospects')>=0 && !fams.length){ toast("Choisissez au moins une famille"); return; }
+  state.requests=state.requests||[];
+  state.requests.push({
+    id:'rq'+Date.now(), ville:ville, familles:fams, types:types,
+    nombre:parseInt($('mNb').value,10), consignes:$('mNotes').value.trim(),
+    statut:'en_attente', date:new Date().toISOString().slice(0,10)
+  });
+  $('overlay').classList.remove('show');
+  toast("Demande envoyée à Claude — la page se mettra à jour");
+  scheduleSave();
+};
+
+/* ---------------- filters events ---------------- */
+$('fVille').onchange=render;
+$('fStatut').onchange=render;
+$('fSearch').oninput=render;
+
+/* ---------------- boot ---------------- */
+// 1) rendu immédiat depuis la graine embarquée : la page est utilisable sans réseau
+var seedState = state;
+render();
+renderRequests();
+setSave('ro','connexion…');
+
+// 2) résolution de la source de vérité
+loadStateFile().then(function(res){
+  if(res.mode==='file'){
+    var sv=+(seedState&&seedState.version)||0, fv=+(res.state.version)||0;
+    if(fv>=sv){
+      state=res.state;
+      state.appels=state.appels||[];
+      state.requests=state.requests||[];
+      selected={};
+      $('banners').innerHTML='';
+      render();
+      renderRequests();
+    } else {
+      // une version plus récente a été publiée dans le HTML (republication hors page)
+      addBanner('info','Données mises à jour',
+        "Une version plus récente des données a été publiée dans la page : elle remplace le fichier de sauvegarde, qui sera réécrit à votre prochaine modification.");
+    }
+    canWrite=true;
+  } else if(res.mode==='absent'){
+    // première exécution : le premier enregistrement créera data/state.json
+    canWrite=true;
+  } else {
+    // lecture impossible : on n'écrit pas, pour ne pas écraser des données plus récentes
+    canWrite=false;
+    addBanner('','Sauvegarde suspendue',
+      "Le fichier de données n'a pas pu être lu. Les fiches affichées proviennent de la page ; par sécurité l'enregistrement est désactivé. Rechargez la page.");
+    setSave('ro','non enregistré');
+  }
+  stateReady=true;
+});
+
+// 3) capacités
+if(window.claude && window.claude.use){
+  window.claude.use('artifact').then(function(ns){
+    artNS=ns;
+    if(!ns){ enterReadOnly(); return; }
+    if(!pending) setSave('','enregistré');
+  });
+  window.claude.use('downloads').then(function(ns){ dlNS=ns; });
+} else {
+  enterReadOnly();
+}
+})();
+</script>
+
