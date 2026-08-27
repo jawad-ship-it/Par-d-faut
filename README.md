@@ -31,8 +31,15 @@ En attendant, deux précautions encadrent l'écriture HTML :
    recherche, familles, tri, sélection) est donc écrit dans `sessionStorage` à
    chaque rendu et restauré au démarrage, avant le premier `render()`.
 
+## Journal des passages de Claude
+
+`state.journal` est un tableau (12 entrées max, la plus récente en dernier) de
+`{date, heure, statut, message}` avec `statut` ∈ `ok` | `rien` | `erreur`.
+La Routine de prospection y écrit à chaque passage qui produit quelque chose ou
+qui échoue, et la page affiche la dernière entrée sous les bannières
+(`renderLastRun`). Une demande qui échoue passe en `statut: "echec"` avec un
+`resume` : la page en fait une bannière. Objectif : **aucun échec silencieux**.
+
 ## Points ouverts
 
-- Les Routines de prospection écrivent le bloc `paf-state` du HTML : compatible
-  avec ce mécanisme, mais `requests` a été vidé par la fusion batch 2 du 27/08.
-- Le circuit « demande → résultats » de la Routine horaire ne produit rien.
+- `requests` a été vidé par la fusion batch 2 du 27/08 (2 demandes perdues).

@@ -211,6 +211,11 @@ table.tv .rowactions .abtn{padding:3px 8px; font-size:11.5px}
 .typetag.t-concours{background:var(--warn-soft); color:var(--warn)}
 .typetag.t-prive{background:var(--ok-soft); color:var(--ok)}
 .budget{font-family:"Spline Sans Mono",monospace; font-size:11.5px; color:var(--ink2)}
+.lastrun{font-family:"Spline Sans Mono",monospace; font-size:11px; color:var(--ink3);
+  margin:0 0 14px; padding:7px 10px; border:1px solid var(--line); border-radius:8px; background:var(--surface2)}
+.lastrun b{color:var(--ink2); font-weight:600}
+.lastrun.warn{border-color:var(--warn); background:var(--warn-soft); color:var(--warn)}
+.lastrun.warn b{color:var(--warn)}
 .veille{margin-top:22px; border-top:1px dashed var(--line2); padding-top:12px; font-size:12.5px; color:var(--ink3)}
 .veille b{color:var(--ink2)}
 .veille a{color:var(--ink3)}
@@ -302,6 +307,7 @@ table.tv .rowactions .abtn{padding:3px 8px; font-size:11.5px}
 
 <main class="wrap">
   <div id="banners"></div>
+  <div class="lastrun" id="lastrun" hidden></div>
 
   <details class="help">
     <summary>Comment utiliser cet outil</summary>
@@ -553,14 +559,30 @@ function renderRequests(){
       btn.onclick=function(){ rq.statut='annulee'; d.remove(); scheduleSave(); };
       if(!readOnly) row.appendChild(btn);
       d.firstChild.appendChild(row);
-    } else if(rq.statut==='traitee' && rq.resume && !rq.vu){
-      var d2=addBanner('info','Prospection terminée — '+rq.ville, rq.resume);
+    } else if((rq.statut==='traitee'||rq.statut==='echec') && rq.resume && !rq.vu){
+      var echec=rq.statut==='echec';
+      var d2=addBanner(echec?'':'info',
+        (echec?'Prospection en échec — ':'Prospection terminée — ')+rq.ville, rq.resume);
       var ok=document.createElement('button'); ok.className='btn small'; ok.textContent='OK, masquer';
       ok.style.marginTop='6px';
       ok.onclick=function(){ rq.vu=true; d2.remove(); scheduleSave(); };
       d2.firstChild.appendChild(ok);
     }
   });
+}
+
+/* ---------------- journal des passages de Claude ----------------
+   Alimenté par la Routine de prospection : chaque passage y laisse une trace,
+   pour qu'un échec ne soit jamais silencieux. */
+function renderLastRun(){
+  var host=$('lastrun');
+  var j=state.journal||[];
+  var last=j[j.length-1];
+  if(!last || !last.date){ host.hidden=true; return; }
+  host.hidden=false;
+  host.className='lastrun'+(last.statut==='erreur'?' warn':'');
+  host.innerHTML='<b>Dernier passage de Claude :</b> '+esc(last.date)+(last.heure?' à '+esc(last.heure):'')+
+    (last.message?' · '+esc(last.message):'');
 }
 
 /* ---------------- stats ---------------- */
@@ -859,6 +881,7 @@ function renderAppels(host){
 /* ---------------- render ---------------- */
 function render(){
   renderStats();
+  renderLastRun();
   renderViewsRow();
   buildFilters();
   var host=$('viewhost'); host.innerHTML='';
