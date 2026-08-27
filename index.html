@@ -436,34 +436,59 @@ function setSave(mode,txt){
 }
 
 /* ---------------- persistence ----------------
-   Les données métier vivent dans data/state.json, écrit par la forme "files"
-   de publish() : la vue émettrice n'est PAS rechargée, donc vues, filtres et
-   sélection survivent à chaque enregistrement. Le bloc <script id="paf-state">
-   du HTML ne sert plus que de graine d'amorçage (voir loadStateFile / boot). */
-var STATE_PATH='data/state.json';
-var stateReady=false;   // data/state.json résolu (présent, absent ou en erreur)
-var canWrite=false;     // écriture autorisée (jamais dans le doute)
-var noSaveShown=false;
+   La forme "files" de publish() (data/state.json) n'est pas disponible pour cet
+   artifact : le visualiseur la refuse avec capability_disabled. On écrit donc par
+   la forme HTML, avec deux précautions :
+
+   1. On ne republie PAS la coquille du visualiseur. Le HTML servi contient un bloc
+      de runtime injecté à l'ouverture (délimité par deux commentaires HTML) et une
+      balise base datée de la version courante ; buildDocument() les retire pour ne
+      republier que le contenu auteur.
+   2. Un publish HTML recharge TOUTES les vues, celle qui publie comprise. Le
+      contexte de travail (vue, filtres, recherche, familles, sélection) est donc
+      mis de côté dans sessionStorage à chaque rendu et restauré au démarrage :
+      le rechargement devient invisible.
+
+   Si la forme "files" devient disponible un jour, doSave() se réduit à
+   artNS.publish({'data/state.json': JSON.stringify(state)}) et tout ce bloc saute. */
+var UI_KEY='paf-ui';
 var saveTimer=null, pending=false;
 
-function loadStateFile(){
-  var url;
-  try{ url=new URL(STATE_PATH, document.baseURI).href; }
-  catch(e){ return Promise.resolve({mode:'absent'}); }
-  return fetch(url,{cache:'no-store'}).then(function(r){
-    if(r.status===404) return {mode:'absent'};
-    if(!r.ok) return {mode:'error'};
-    return r.text().then(function(txt){
-      var s;
-      try{ s=JSON.parse(txt); }
-      catch(e){
-        // l'hôte renvoie la page HTML pour un chemin inconnu : fichier absent
-        return /^\s*</.test(txt) ? {mode:'absent'} : {mode:'error'};
-      }
-      if(!s || typeof s!=='object' || !Array.isArray(s.prospects)) return {mode:'error'};
-      return {mode:'file', state:s};
-    });
-  }, function(){ return {mode:'error'}; });
+function stashUi(){
+  try{
+    sessionStorage.setItem(UI_KEY, JSON.stringify({
+      view:view,
+      ville:$('fVille').value,
+      statut:$('fStatut').value,
+      search:$('fSearch').value,
+      fam:fFam,
+      sel:Object.keys(selected),
+      sortKey:sortKey, sortDir:sortDir
+    }));
+  }catch(e){}
+}
+function readUi(){
+  try{
+    var raw=sessionStorage.getItem(UI_KEY);
+    if(!raw) return null;
+    var u=JSON.parse(raw);
+    return (u && typeof u==='object') ? u : null;
+  }catch(e){ return null; }
+}
+
+// Motifs de la coquille injectée. Ils sont assemblés à l'exécution : le code source
+// ne doit contenir aucune séquence que ces expressions pourraient retrouver en
+// lui-même, sinon un nettoyage mutilerait ce fichier au lieu de la coquille.
+var RT_RE   = new RegExp('<!--\\s*frame-runtime\\s*-->[\\s\\S]*?<!--\\s*/frame-runtime\\s*-->');
+var BASE_RE = new RegExp('<base\\s+href="/_f/[^"]*">');
+
+function buildDocument(src, json){
+  // retirer la coquille injectée par le visualiseur : on ne republie que le contenu auteur
+  src = src.replace(RT_RE, '').replace(BASE_RE, '');
+  if(!/^\s*<!doctype/i.test(src)) throw new Error('document sans doctype');
+  var re = /<script id="paf-state"[^>]*>[\s\S]*?<\/script[^>]*>/;
+  if(!re.test(src)) throw new Error('bloc paf-state introuvable');
+  return src.replace(re, '<script id="paf-state" type="application/json">' + json.replace(/</g,'\\u003c') + '<\/script>');
 }
 
 function scheduleSave(){
@@ -475,31 +500,28 @@ function scheduleSave(){
 }
 function doSave(){
   if(readOnly || !pending) return;
-  // rien n'est perdu : on repousse tant que l'état de référence n'est pas résolu
-  if(!stateReady || !artNS){ clearTimeout(saveTimer); saveTimer=setTimeout(doSave,400); return; }
-  if(!canWrite){ setSave('ro','non enregistré'); return; }
+  // rien n'est perdu : on repousse tant que la capability n'a pas répondu
+  if(!artNS){ clearTimeout(saveTimer); saveTimer=setTimeout(doSave,400); return; }
   state.updated = new Date().toISOString().slice(0,10);
-  var files={}; files[STATE_PATH]=JSON.stringify(state);
-  pending=false;
-  artNS.publish(files).then(function(){
+  var json=JSON.stringify(state);
+  fetch(window.location.href,{cache:'no-store'}).then(function(r){
+    if(!r.ok) throw new Error('fetch '+r.status);
+    return r.text();
+  }).then(function(src){
+    var out=buildDocument(src, json);
+    stashUi();          // le publish va recharger la vue : on met le contexte de côté
+    pending=false;
+    return artNS.publish(out);
+  }).then(function(){
     if(!pending) setSave('','enregistré');
   }).catch(function(err){
     var code=err&&err.code;
     pending=true;
     if(code==='conflict'){ return; }   // la plateforme recharge la vue sur la version gagnante
-    if(code==='not_writer'||code==='not_granted'||code==='not_declared'){ enterReadOnly(); return; }
-    if(code==='capability_disabled'){ enterNoSave(); return; }
+    if(code==='not_writer'||code==='not_granted'||code==='not_declared'||code==='capability_disabled'){ enterReadOnly(); return; }
     setSave('ro','non enregistré');
     toast("Enregistrement impossible pour le moment — vos modifications restent affichées.");
   });
-}
-function enterNoSave(){
-  canWrite=false;
-  setSave('ro','non enregistré');
-  if(noSaveShown) return;
-  noSaveShown=true;
-  addBanner('','Enregistrement indisponible ici',
-    "Cette vue ne peut pas écrire le fichier de données. Vos modifications restent affichées mais ne seront pas conservées — ouvrez l'artifact depuis votre compte pour enregistrer.");
 }
 function enterReadOnly(){
   readOnly=true;
@@ -854,6 +876,7 @@ function render(){
   var ids=Object.keys(selected).filter(function(id){return (state.prospects||[]).some(function(p){return p.id===id;});});
   $('selbar').classList.toggle('show', ids.length>0 && view!=='appels');
   $('selN').textContent = ids.length+' sélectionné'+(ids.length>1?'s':'');
+  stashUi();
 }
 function selectedProspects(){
   return (state.prospects||[]).filter(function(p){return selected[p.id];});
@@ -946,44 +969,27 @@ $('fStatut').onchange=render;
 $('fSearch').oninput=render;
 
 /* ---------------- boot ---------------- */
-// 1) rendu immédiat depuis la graine embarquée : la page est utilisable sans réseau
-var seedState = state;
+// Le contexte de travail est restauré avant tout rendu : un publish HTML recharge
+// la vue, ce rechargement ne doit rien coûter à l'utilisateur.
+var ui = readUi();
+if(ui){
+  if(ui.view && VIEWS.some(function(x){return x[0]===ui.view;})) view=ui.view;
+  if(ui.fam && typeof ui.fam==='object') fFam=ui.fam;
+  if(ui.sortKey) sortKey=ui.sortKey;
+  if(ui.sortDir) sortDir=ui.sortDir;
+  (ui.sel||[]).forEach(function(id){ selected[id]=true; });
+}
 render();
+if(ui){
+  // les <option> n'existent qu'après le premier render()
+  $('fSearch').value = ui.search||'';
+  if(ui.ville)  $('fVille').value  = ui.ville;
+  if(ui.statut) $('fStatut').value = ui.statut;
+  render();
+}
 renderRequests();
 setSave('ro','connexion…');
 
-// 2) résolution de la source de vérité
-loadStateFile().then(function(res){
-  if(res.mode==='file'){
-    var sv=+(seedState&&seedState.version)||0, fv=+(res.state.version)||0;
-    if(fv>=sv){
-      state=res.state;
-      state.appels=state.appels||[];
-      state.requests=state.requests||[];
-      selected={};
-      $('banners').innerHTML='';
-      render();
-      renderRequests();
-    } else {
-      // une version plus récente a été publiée dans le HTML (republication hors page)
-      addBanner('info','Données mises à jour',
-        "Une version plus récente des données a été publiée dans la page : elle remplace le fichier de sauvegarde, qui sera réécrit à votre prochaine modification.");
-    }
-    canWrite=true;
-  } else if(res.mode==='absent'){
-    // première exécution : le premier enregistrement créera data/state.json
-    canWrite=true;
-  } else {
-    // lecture impossible : on n'écrit pas, pour ne pas écraser des données plus récentes
-    canWrite=false;
-    addBanner('','Sauvegarde suspendue',
-      "Le fichier de données n'a pas pu être lu. Les fiches affichées proviennent de la page ; par sécurité l'enregistrement est désactivé. Rechargez la page.");
-    setSave('ro','non enregistré');
-  }
-  stateReady=true;
-});
-
-// 3) capacités
 if(window.claude && window.claude.use){
   window.claude.use('artifact').then(function(ns){
     artNS=ns;
